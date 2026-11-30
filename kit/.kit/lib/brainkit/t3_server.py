@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
@@ -85,9 +86,17 @@ def ensure_service(runner: Runner, t3: str, env: Mapping[str, str], folder: Path
     return "installed", "T3 Code's background service is set up"
 
 
-def add_project(runner: Runner, t3: str, folder: Path, env: Mapping[str, str]) -> bool:
+def add_project(runner: Runner, t3: str, folder: Path, env: Mapping[str, str],
+                tries: int = 6, wait: float = 5.0, sleep=time.sleep) -> bool:
     """Add the brain folder as a T3 project on the running service, so it is there when the user
-    first opens T3. Best effort: False if the server isn't up yet (they can add it in T3)."""
-    result = runner.run([t3, "project", "add", str(folder), "--title", "brain"],
-                        env=env, timeout=CHECK_TIMEOUT)
-    return result.ok
+    first opens T3. The server takes a few seconds to come up after `t3 service install` (seen on
+    a real server, 30 Nov 2026), so this retries. Best effort: False if it never answers (they
+    can add it in T3)."""
+    for attempt in range(tries):
+        result = runner.run([t3, "project", "add", str(folder), "--title", "brain"],
+                            env=env, timeout=CHECK_TIMEOUT)
+        if result.ok:
+            return True
+        if attempt < tries - 1:
+            sleep(wait)
+    return False

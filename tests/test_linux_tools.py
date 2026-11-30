@@ -292,3 +292,25 @@ def test_profile_paths(home):
     assert profile_paths(home, "linux") == [home / ".profile"]
     write(home / ".bash_profile", "# mine\n")
     assert profile_paths(home, "linux") == [home / ".profile", home / ".bash_profile"]
+
+
+def test_add_project_retries_while_the_server_starts(tmp_path):
+    # Seen on a real server (30 Nov 2026): the first `t3 project add` ran before T3 was up.
+    from brainkit import t3_server
+
+    class StartingServer:
+        def __init__(self, failures):
+            self.failures, self.calls = failures, 0
+
+        def run(self, argv, **_):
+            self.calls += 1
+            return Result(1 if self.calls <= self.failures else 0)
+
+    waits = []
+    slow = StartingServer(failures=2)
+    assert t3_server.add_project(slow, "t3", tmp_path, {}, sleep=waits.append) is True
+    assert slow.calls == 3 and len(waits) == 2
+
+    down = StartingServer(failures=99)
+    assert t3_server.add_project(down, "t3", tmp_path, {}, tries=3, sleep=waits.append) is False
+    assert down.calls == 3
