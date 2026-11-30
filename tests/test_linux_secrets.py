@@ -158,9 +158,22 @@ def test_guard_blocks_key_files_through_read_grep_and_edit(tmp_path):
     assert guard.check_search("tasks", brain, home) is None
 
 
+def test_guard_lets_grep_search_home_where_there_is_no_key_folder(tmp_path):
+    """Every Mac: no ~/.config/brain-secrets, so searching the home folder is fine; the
+    credential-path checks still apply."""
+    home = tmp_path / "home"
+    brain = home / "brain"
+    brain.mkdir(parents=True)
+    assert guard.check_search(str(home), brain, home) is None
+    assert guard.check_search("..", brain, home) is None
+    assert guard.check_search(str(home / ".config" / "gws" / "credentials.json"), brain, home)
+    assert guard.check_search(str(home / ".config" / "brain-secrets"), brain, home)
+
+
 def test_guard_hook_on_grep_end_to_end(tmp_path, monkeypatch):
     home = tmp_path / "home"
     (home / "brain").mkdir(parents=True)
+    (home / ".config" / "brain-secrets").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
     data = json.dumps({"tool_name": "Grep", "cwd": str(home / "brain"),
                        "tool_input": {"pattern": "xoxp", "path": str(home)}})

@@ -149,7 +149,7 @@ def check_read(path: str) -> Optional[str]:
 
 def check_search(path: str, cwd: Path, home: Optional[Path] = None) -> Optional[str]:
     """Grep reads every file under its folder: also refuse a folder that holds the key folder
-    (the home folder, ~/.config, /)."""
+    (the home folder, ~/.config, /) when there is one (on a Mac there never is)."""
     found = check_read(path)
     if found:
         return found
@@ -160,7 +160,7 @@ def check_search(path: str, cwd: Path, home: Optional[Path] = None) -> Optional[
         keys = home_dir.joinpath(*KEY_FOLDER).resolve()
     except (OSError, RuntimeError, ValueError):
         return None
-    if target == keys or target in keys.parents:
+    if keys.is_dir() and (target == keys or target in keys.parents):
         return ("Blocked by your brain's safety rules: that folder holds your saved keys; search "
                 "a folder inside it instead.")
     return None
