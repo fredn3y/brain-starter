@@ -234,8 +234,9 @@ def check_codex(ctx: Context) -> List[Check]:
     if ctx.run([exe, "login", "status"]).ok:  # output not shown: it can mention a key
         checks.append(Check("codex login", "ok", "logged in"))
     else:
-        checks.append(Check("codex login", "info", "Codex isn't logged in (optional)",
-                            "run `codex login` in Terminal"))
+        fix = ("run `codex login` in Terminal" if ctx.platform == "darwin"
+               else "run `codex login --device-auth` in a terminal on the server")
+        checks.append(Check("codex login", "info", "Codex isn't logged in (optional)", fix))
     if ctx.expand(CODEX_RULES).is_file():
         checks.append(Check("codex safety rules", "ok", "in place"))
     else:
