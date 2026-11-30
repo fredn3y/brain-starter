@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 import plistlib
 import sys
 
@@ -162,8 +164,18 @@ def test_status_knows_whether_the_plist_points_at_this_workspace(ws, tmp_path):
 
 
 def test_schedule_cli_refuses_off_mac(ws, monkeypatch, capsys):
-    monkeypatch.setattr(launchagent, "_platform", lambda: "linux")
+    monkeypatch.setattr(launchagent, "_platform", lambda: "freebsd13")
     assert cli.main(["--workspace", str(ws.root), "schedule", "status"]) == 2
+    assert "only works on a Mac" in capsys.readouterr().err
+
+
+def test_schedule_cli_on_linux_says_it_is_not_there_yet(ws, monkeypatch, capsys):
+    monkeypatch.setattr(launchagent, "_platform", lambda: "linux")
+    monkeypatch.setattr(launchagent, "_runner", lambda: pytest.fail("must not run anything"))
+    for action in ("install", "status", "uninstall"):
+        assert cli.main(["--workspace", str(ws.root), "schedule", action]) == 2
+        err = capsys.readouterr().err
+        assert "isn't available on Linux servers yet" in err and "brain catchup" in err
 
 
 def test_schedule_status_cli(ws, tmp_path, monkeypatch, capsys):

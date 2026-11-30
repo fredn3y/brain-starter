@@ -210,6 +210,10 @@ def _usage(parser: argparse.ArgumentParser) -> int:
 
 
 def run(args: argparse.Namespace) -> int:
+    if _platform().startswith("linux"):
+        print("The daily schedule (morning brief) isn't available on Linux servers yet. "
+              "Run `brain catchup` by hand to get a brief now.", file=sys.stderr)
+        return 2
     if _platform() != "darwin":
         print("The schedule uses macOS launchd, so it only works on a Mac.", file=sys.stderr)
         return 2
