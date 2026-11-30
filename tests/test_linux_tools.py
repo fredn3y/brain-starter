@@ -279,6 +279,14 @@ def test_install_on_linux_without_claude_stops_with_exit_3(release, home):
     assert code == EX_TOOLS and "Claude Code didn't install" in text
 
 
+def test_linux_next_steps_use_codex_device_login():
+    from brainkit.install import next_steps_linux
+
+    text = next_steps_linux("~/brain", USER, codex=True)
+    assert "`codex login --device-auth`" in text and "ChatGPT security settings" in text
+    assert "codex" not in next_steps_linux("~/brain", USER)
+
+
 def test_profile_paths(home):
     assert profile_paths(home, "darwin") == [home / ".zprofile"]
     assert profile_paths(home, "linux") == [home / ".profile"]

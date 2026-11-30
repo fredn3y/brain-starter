@@ -55,7 +55,7 @@ these first, as well as the list above:
 | Claude in Chrome works in the user's Chrome | Setup uses it for Google Cloud and Slack. It's on by default for Team (Organization settings > Claude in Chrome). |
 | The user can install apps in Slack, or an admin can approve one | The Slack app is internal, user-token only, read-only. |
 | Company-managed Mac: IT allows the brain's background item (`local.brain-starter.catchup`) | The morning brief runs from it. |
-| ChatGPT plan, if the user will use Codex | Business plans and personal plans handle data differently (see [security.md](security.md)). Codex is optional: `brain tools install codex`, then `codex login`. |
+| ChatGPT plan, if the user will use Codex | Business plans and personal plans handle data differently (see [security.md](security.md)). Codex is optional: `brain tools install codex`, then `codex login` (on a server, `codex login --device-auth`, after they turn on device code login in their ChatGPT security settings). |
 
 | Time | Step | Done when |
 |---|---|---|
@@ -82,12 +82,11 @@ server hasn't been tried.
 | Ubuntu 22.04 or 24.04 LTS, x86_64 or arm64, 4 GB RAM or more, 10 GB free | `lsb_release -d`, `uname -m`, `free -h` | Claude Code needs Ubuntu 20.04+ and 4 GB; the kit needs Python 3.9+, which 22.04 has. |
 | Provider snapshots or backups on | the hosting provider's console | There is no Time Machine: it is the only undo for a real delete. |
 | A plain user for the person, without sudo | `sudo adduser --disabled-password alice` | The brain runs as them; never as root. |
-| A way to log in as them | put your SSH public key in `/home/alice/.ssh/authorized_keys` (owned by alice, mode 600) | You run the installer as them over SSH. `sudo -iu alice` also works: the kit then points systemd at `/run/user/<uid>` itself. |
+| A way to log in as them | put your SSH public key in `/home/alice/.ssh/authorized_keys` (owned by alice, mode 600) | You run the installer as them over SSH. |
 | Basic tools (usually there already) | `sudo apt-get install -y curl tar gzip python3` | T3's installer and the kit's downloads. The installer names anything missing. |
-| Lingering on for the person | `sudo loginctl enable-linger alice` | T3's background service starts at boot and keeps running after logout only with lingering. Without it the install says "t3: needs an admin". |
+| Lingering on for the person, only if the install says so | `sudo loginctl enable-linger alice` | T3's background service needs lingering to start at boot and keep running after logout. `t3 service install` turns it on by itself; if the server's policy refuses, the install's `t3:` line names this command. |
 | Tailscale up on the server, with the person allowed to manage Serve | install from tailscale.com/download/linux, `sudo tailscale up`, then `sudo tailscale set --operator=alice` | `t3 pair --tailscale` publishes T3 over Tailscale Serve HTTPS; a non-root user needs operator rights for that. The tailnet needs MagicDNS and HTTPS certificates turned on. |
 | The person's computer on the same tailnet | Tailscale on their laptop, signed in to your tailnet | The pairing link is a tailnet address. Use Tailscale access rules so only they (and you) reach this server. |
-| Optional: T3's browser tabs | `sudo t3 browser setup` (after the install), only if the person needs T3's browser | Ubuntu 23.10+ blocks the headless Chrome sandbox until then; T3 says so if needed. |
 
 ### The install (as the person, over SSH; about 10 minutes)
 
@@ -103,7 +102,8 @@ server hasn't been tried.
 4. `t3 pair --tailscale --ttl 1h`: it prints an `https://<server>.<tailnet>.ts.net/` pairing link.
    Send it to the person privately; it works once. They open it in their browser and T3 Code
    remembers that browser.
-5. In T3 Code they open the brain project, start a Claude thread and type "set me up". From here
+5. In T3 Code they open the brain project (if brain isn't listed, choose Add project and select
+   `~/brain`), start a Claude thread and type "set me up". From here
    the session is the same as on a Mac (the table above), minus Time Machine and the brief.
 
 ### Afterwards

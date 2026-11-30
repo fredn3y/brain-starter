@@ -312,12 +312,13 @@ server", with a test user and your own Claude account. Write down what you saw.
 1. Admin preparation exactly as the runbook says; note anything it missed. (check on the dry run)
 2. The install line over SSH as the test user: real Claude Code and T3 downloads, then
    `t3: installed`, and `t3 status --json` shows the service installed. (check on the dry run)
-3. The same with lingering off first: `t3: needs an admin` with the `loginctl` line; after the
-   admin runs it, `brain tools install t3` finishes. (check on the dry run)
-4. Over `sudo -iu <user>` instead of SSH: does `t3 service install` work with the kit's
-   `XDG_RUNTIME_DIR`? (check on the dry run)
-5. After logging in again, `brain` is on the PATH, and T3's service finds `claude` and `brain`
-   (start a thread and ask it to run `brain doctor`). (check on the dry run: T3's service PATH)
+3. The same with lingering off first: `t3 service install` turns it on by itself
+   (`loginctl show-user <user> --property=Linger` says `yes` afterwards). (check on the dry run)
+4. Stop the service (`systemctl --user stop t3code`): `brain doctor` warns, and
+   `brain tools install t3` starts it again. (check on the dry run)
+5. After logging in again, `brain` is on the PATH, and T3's service finds `claude` and `brain`:
+   run `which brain claude` in T3 Code's own terminal, then start a thread and ask it to run
+   `brain doctor`. (check on the dry run: T3's service PATH)
 6. `t3 pair --tailscale --ttl 1h` gives an `https://….ts.net/` link that opens T3 in a browser on
    another tailnet machine; the brain project is already listed. (check on the dry run)
 7. Claude login over SSH (URL on another computer, code pasted back), and again inside T3 Code's

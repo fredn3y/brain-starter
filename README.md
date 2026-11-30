@@ -35,8 +35,7 @@ type "set me up" (the `onboard` skill). The script for a helper running the sess
 [docs/runbook.md](docs/runbook.md).
 
 On a Linux server (Ubuntu 22.04 or 24.04 LTS, x86_64 or arm64), an admin runs the same line over
-SSH, logged in as the person (never root). The admin first turns on lingering for them and sets
-up Tailscale; the installer and `brain doctor` name anything else missing with the exact `sudo`
+SSH, logged in as the person (never root). The admin first sets up Tailscale; the installer and `brain doctor` name anything else missing with the exact `sudo`
 command, and the kit never runs `sudo` itself. The person then opens T3 Code in their browser
 through a pairing link (`t3 pair --tailscale`). Steps: [docs/runbook.md](docs/runbook.md), "On a
 Linux server".

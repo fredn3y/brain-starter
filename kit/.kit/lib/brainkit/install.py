@@ -134,7 +134,8 @@ def next_steps_linux(where: str, user: str, codex: bool = False, t3_ready: bool 
     ]
     step = 2
     if codex:
-        lines.append(f"  {step}. Optional: run `codex login` if they also use Codex.")
+        lines += [f"  {step}. Optional, if they also use Codex: run `codex login --device-auth` (they first",
+                  "     turn on device code login in their ChatGPT security settings)."]
         step += 1
     if not t3_ready:
         lines.append(f"  {step}. Fix T3 Code first (see above), then run `brain tools install t3`.")

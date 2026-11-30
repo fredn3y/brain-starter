@@ -73,7 +73,9 @@ When the brain runs on a server the person reaches from their browser, these als
   only cover; set them up when the server is made.
 - **Codex has no file guard** for the key files (see the Codex rules row).
 - **Shell searches over the home folder** (`grep -r … ~`) aren't caught by the hook, which
-  matches text: only Claude's Grep tool is checked against the key folder.
+  matches text: only Claude's Grep tool is checked against the key folder. Shell wildcards and
+  archive commands aren't caught either (for example `cat ~/.config/brain*/slack` or
+  `tar c ~/.config`).
 
 ## Where the data lives
 
