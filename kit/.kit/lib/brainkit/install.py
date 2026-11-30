@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from . import manifest as manifest_mod
-from . import osinfo, t3_server
+from . import osinfo
 from . import snapshot as snapshot_mod
 from .apply import ApplyError, ApplyReport, apply_release
 from .paths import Workspace
@@ -141,9 +141,10 @@ def next_steps_linux(where: str, user: str, codex: bool = False, t3_ready: bool 
         lines.append(f"  {step}. Fix T3 Code first (see above), then run `brain tools install t3`.")
         step += 1
     lines += [
-        f"  {step}. Let them in: run `{t3_server.PAIR_COMMAND}` and send them the https:// link it prints",
-        "     (it works once, within the hour). Their computer must be on the same tailnet.",
-        f"  {step + 1}. They open the link, pick the brain project, start a Claude thread and type:",
+        f"  {step}. Let them in: run `t3 connect` (once). It shows a sign-in link and code: they open it",
+        "     on their own computer and sign in with their own T3 account. Say yes to the restart.",
+        f"  {step + 1}. They sign in with that account at app.t3.codes (or the T3 Code app), pick this",
+        "     server, open the brain project, start a Claude thread and type:",
         "     set me up",
         f"     (If brain isn't listed in T3, choose Add project and select {where}.)",
     ]

@@ -49,7 +49,7 @@ Fix what you can, explain the rest in plain words, and offer a report when you'r
 | Company-managed Mac blocks the background job | Ask IT to allow the brain's background item (`local.brain-starter.catchup`). |
 | `<file>.new` after an update | The user had edited a kit file, so the update kept their version and put the new one beside it. See below. |
 | Linux server: `t3 server` warns | Pass on doctor's fix: an admin runs the `sudo …` command it names, then `brain tools install t3`. Never run `sudo` yourself. |
-| Linux server: the user can't reach T3 Code | Whoever looks after the server runs `t3 pair --tailscale --ttl 1h` there and sends the link; the user's computer must be on the same tailnet. |
+| Linux server: the user can't reach T3 Code | They sign in at app.t3.codes with the T3 account the server was linked to, and pick the server. If it's missing or offline, whoever looks after the server runs `t3 connect status` there (and `t3 connect` if it's off). |
 | Linux server: `brain secret set` says there's no pop-up | The user runs `brain secret set <name>` in T3 Code's terminal (it hides what they type). |
 | Brief fails at night with a login error, but chat works | The user runs `claude setup-token` in Terminal (it shows a long-lived login token), then `brain secret set claude-oauth-token --gui` and pastes it into the private box. Never in chat. |
 

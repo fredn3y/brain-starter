@@ -27,8 +27,7 @@ from . import secrets as keychain
 from .mac_apps import T3_APP_GLOB, find_app
 from .config import Config
 from .doctor_base import Check, Context, _first_line, _json_or_none, run_tool
-from .doctor_linux import (check_key_files, check_system, check_t3_server,  # noqa: F401 (CHECKS)
-                           check_tailscale)
+from .doctor_linux import check_key_files, check_system, check_t3_server  # noqa: F401 (CHECKS)
 from .launchagent import job_env
 from .paths import Workspace
 from .report import redact, redact_secrets
@@ -408,7 +407,7 @@ CHECKS = [
     ("google", "check_google"), ("slack", "check_slack"), ("schedule", "check_schedule"),
     ("last catch-up", "check_last_catchup"), ("disk", "check_disk"), ("time machine", "check_time_machine"),
     ("mdm", "check_mdm"), ("t3 app", "check_t3_app"), ("t3 server", "check_t3_server"),
-    ("tailscale", "check_tailscale"), ("saved keys", "check_key_files"),
+    ("saved keys", "check_key_files"),
 ]
 
 

@@ -228,7 +228,7 @@ def test_linux_server_install_then_rerun(dist, tmp_path):
     profile = (home / ".profile").read_text()
     assert profile.count("# >>> brain >>>") == 1 and "$HOME/brain/.kit/bin" in profile
     assert not (home / ".zprofile").exists()
-    assert "t3 pair --tailscale" in result.stdout and "set me up" in result.stdout
+    assert "run `t3 connect`" in result.stdout and "set me up" in result.stdout
     assert "new Terminal window" not in result.stdout
     assert "xcode-select" not in fake_log(linux) and "sudo" not in fake_log(linux)
     again = run_installer(linux, USER="alice", **local_release(dist))

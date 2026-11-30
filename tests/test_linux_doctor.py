@@ -22,19 +22,18 @@ GB = 1024 ** 3
 USER = "alice"
 
 
-def server_runner(service=True, problems=(), tailscale=True):
+def server_runner(service=True, problems=(), connect=None):
     fake = FakeRunner()
     fake.on("uname", "-m", result=Result(0, "x86_64\n"))
     fake.on("claude", "--version", result=Result(0, "2.1.300 (Claude Code)\n"))
     fake.on("claude", "auth", "status", result=Result(0, '{"loggedIn": true}'))
     fake.on("t3", "--version", result=Result(0, "t3 v0.1.14\n"))
+    connect = {"enabled": True, "revoked": False} if connect is None else connect
     fake.on("t3", "status", "--json",
-            result=Result(0, json.dumps({"service": {"supported": True, "installed": service}})))
+            result=Result(0, json.dumps({"service": {"supported": True, "installed": service},
+                                         "connect": connect})))
     status = "".join(f"  [{name}] ...\n" for name in problems)
     fake.on("t3", "service", "status", result=Result(0, "T3 Code service\n  Status: installed\n" + status))
-    if tailscale:
-        fake.on("tailscale", "version", result=Result(0, "1.90.0\n"))
-        fake.on("tailscale", "status", result=Result(0, "100.64.0.1 server alice@ linux -\n"))
     return fake
 
 
@@ -75,7 +74,7 @@ def test_healthy_memory_only_server_has_no_problems(server):
     names = [c.name for c in checks]
     assert names == ["system", "cpu", "python", "kit", "folders", "settings", "claude",
                      "claude login", "claude trust", "codex", "google", "slack", "schedule", "disk",
-                     "t3 server", "tailscale"]
+                     "t3 server", "t3 connect"]
     found = {c.name: c for c in checks}
     assert found["system"].message == "Ubuntu 24.04.1 LTS (Linux server)"
     assert found["t3 server"].status == "ok" and "background service" in found["t3 server"].message
@@ -106,13 +105,30 @@ def test_t3_service_problems_name_the_fix(server):
     assert server.by_name()["t3 server"].status == "ok"
 
 
-def test_missing_t3_and_tailscale_are_information(server):
-    server.runner = server_runner(tailscale=False)
+def test_missing_t3_is_information(server):
     server.runner.rules = [r for r in server.runner.rules if r[0][0] != "t3"]
     found = server.by_name()
     assert found["t3 server"].status == "info" and "brain tools install t3" in found["t3 server"].fix
-    assert found["tailscale"].status == "info" and "tailscale.com" in found["tailscale"].fix
+    assert "t3 connect" not in found
     assert not any(c.status == "fail" for c in found.values())
+
+
+def test_t3_connect_comes_from_t3_status_only(server):
+    server.runner = server_runner(connect={"enabled": False, "revoked": False})
+    check = server.by_name()["t3 connect"]
+    assert check.status == "info" and "can't be reached" in check.message
+    assert check.fix == "ask whoever looks after this server to run `t3 connect` as you"
+    server.runner = server_runner(connect={"enabled": False, "revoked": True})
+    check = server.by_name()["t3 connect"]
+    assert check.status == "warn" and "removed" in check.message and "`t3 connect`" in check.fix
+    server.runner = server_runner(problems=["service-stopped"])  # Connect is reported beside a service warning
+    found = server.by_name()
+    assert found["t3 server"].status == "warn" and found["t3 connect"].status == "ok"
+    server.runner = server_runner(connect=False)  # `"connect": false` stands in for a build without it
+    assert "t3 connect" not in server.by_name()
+    argvs = server.runner.argvs()
+    assert ["t3", "status", "--json"] in argvs
+    assert not any(argv[:2] == ["t3", "connect"] for argv in argvs)  # never probes the network
 
 
 def test_slack_and_the_claude_token_come_from_key_files(server, monkeypatch):

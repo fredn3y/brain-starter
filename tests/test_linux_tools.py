@@ -235,7 +235,8 @@ def test_install_on_linux_without_tools(release, home):
     assert code == 0, text
     assert BLOCK_BEGIN in (home / ".profile").read_text()
     assert not (home / ".zprofile").exists()
-    assert "t3 pair --tailscale" in text and "set me up" in text
+    assert "run `t3 connect`" in text and "app.t3.codes" in text and "set me up" in text
+    assert "tailnet" not in text and "t3 pair" not in text
     assert "choose Add project and select ~/brain" in text
     assert "new Terminal window" not in text
     assert f"as {USER}" in text

@@ -5,9 +5,9 @@ sha256sum and curl; no Node). `t3 service install` then runs T3 as a systemd use
 turns lingering on itself (`loginctl enable-linger`, which systemd allows a user to do for
 themselves) and finds the user's systemd without a login session, so the kit never runs sudo or
 checks either. If T3 can't, its own message says what an admin should run. People reach the
-service from their browser over Tailscale (`t3 pair --tailscale`, see docs/runbook.md). T3 is
-never pinned or patched here: its installer takes the current stable release, and T3 offers its
-own updates afterwards.
+service through T3 Connect, which an admin turns on once with `t3 connect` (docs/runbook.md).
+T3 is never pinned or patched here: its installer takes the current stable release, and T3 offers
+its own updates afterwards.
 """
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ from .runner import Result, Runner
 
 CHECK_TIMEOUT = 30
 SERVICE_TIMEOUT = 600
-PAIR_COMMAND = "t3 pair --tailscale --ttl 1h"
 PROBLEM_TAG = re.compile(r"^\s*\[([a-z-]+)\]", re.M)  # `  [service-stopped] The service is …`
 NOT_A_FAULT = "restart-pending"  # a newer T3 waiting for its restart: T3 offers it itself
 
@@ -33,9 +32,9 @@ def _first_line(result: Result) -> str:
     return ""
 
 
-def status(runner: Runner, t3: str, env: Optional[Mapping[str, str]] = None) -> Optional[Dict[str, Any]]:
-    """The `service` part of `t3 status --json` ({"supported", "installed", …}); None if unreadable.
-    It reads T3's settings only and never contacts the server."""
+def read_status(runner: Runner, t3: str, env: Optional[Mapping[str, str]] = None) -> Optional[Dict[str, Any]]:
+    """`t3 status --json` ({"service": {"supported", "installed", …}, "connect": {"enabled",
+    "revoked"} or null}); None if unreadable. It reads T3's settings only and contacts nothing."""
     result = runner.run([t3, "status", "--json"], env=env, timeout=CHECK_TIMEOUT)
     if not result.ok:
         return None
@@ -43,8 +42,16 @@ def status(runner: Runner, t3: str, env: Optional[Mapping[str, str]] = None) -> 
         data = json.loads(result.stdout or "")
     except ValueError:
         return None
-    service = data.get("service") if isinstance(data, dict) else None
-    return service if isinstance(service, dict) else None
+    return data if isinstance(data, dict) else None
+
+
+def part(data: Optional[Dict[str, Any]], name: str) -> Optional[Dict[str, Any]]:
+    value = data.get(name) if data else None  # `service` or `connect`; None if missing
+    return value if isinstance(value, dict) else None
+
+
+def status(runner: Runner, t3: str, env: Optional[Mapping[str, str]] = None) -> Optional[Dict[str, Any]]:
+    return part(read_status(runner, t3, env), "service")
 
 
 def problems(runner: Runner, t3: str, env: Optional[Mapping[str, str]] = None) -> Optional[List[str]]:
