@@ -18,6 +18,15 @@ from brainkit.paths import Workspace  # noqa: E402
 from brainkit.runner import FakeRunner  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def mac_key_store(monkeypatch):
+    """The suite fakes macOS, so saved keys go to the (faked) Keychain unless a test asks for
+    Linux's key files (`secrets._platform` -> "linux", or platform="linux")."""
+    from brainkit import secrets
+
+    monkeypatch.setattr(secrets, "_platform", lambda: "darwin")
+
+
 @pytest.fixture
 def repo() -> Path:
     return REPO

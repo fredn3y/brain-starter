@@ -230,8 +230,8 @@ def test_cli_check_list_delete_print_names_only(ws, mac_cli, capsys):
     assert all("-w" not in argv for argv in mac_cli.argvs())  # check/list never read values
 
 
-def test_cli_refuses_off_mac(ws, monkeypatch, capsys):
-    monkeypatch.setattr(keychain, "_platform", lambda: "linux")
+def test_cli_refuses_systems_with_no_key_store(ws, monkeypatch, capsys):
+    monkeypatch.setattr(keychain, "_platform", lambda: "freebsd13")
     assert cli.main(["--workspace", str(ws.root), "secret", "list"]) == 2
 
 
