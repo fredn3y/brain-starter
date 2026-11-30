@@ -88,6 +88,12 @@ def test_healthy_memory_only_server_has_no_problems(server):
                    for argv in server.runner.argvs())
 
 
+def test_claude_login_fix_points_to_a_server_terminal(server):
+    server.runner.rules.insert(0, (("claude", "auth", "status"), Result(1, '{"loggedIn": false}')))
+    check = server.by_name()["claude login"]
+    assert check.status == "fail" and "T3 Code's terminal, or SSH" in check.fix
+
+
 def test_t3_service_problems_name_the_fix(server):
     server.runner = server_runner(service=False, linger="no")
     check = server.by_name()["t3 server"]

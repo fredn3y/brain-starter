@@ -441,7 +441,7 @@ def install_tool(tool: Dict[str, Any], runner: Runner, home: Path, log, arch: Op
         if kind == "t3-server":
             outcome = _install_t3_server(tool, runner, home, env, force,
                                          user or env.get("USER") or _user())
-            if outcome.status in ("needs-admin", "failed"):
+            if outcome.status == "failed":
                 log.warning("tool %s: %s", name, outcome.message)
             else:
                 log.info("tool %s: %s (%s)", name, outcome.status, outcome.message)

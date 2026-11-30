@@ -56,6 +56,7 @@ GOOGLE_FIX = "run `brain google connect`"
 GOOGLE_ADD = 'to add it, say "connect Google" in a chat'
 SLACK_ADD = 'to add it, say "connect Slack" in a chat'
 SCHEDULE_ADD = 'to get a morning brief, say "turn on my morning brief" in a chat'
+SERVER_TERMINAL = "a terminal on the server (T3 Code's terminal, or SSH)"
 REPORT_FIX = "run `brain report` and send the file to your consultant"
 
 disk_usage = shutil.disk_usage  # replaced in tests
@@ -160,14 +161,14 @@ def check_settings(ctx: Context) -> Check:
 
 
 def check_claude_login(runner: Runner, exe: str = "claude", env: Optional[Dict[str, str]] = None,
-                       folder: str = "~/brain") -> Check:
+                       folder: str = "~/brain", terminal: str = "Terminal") -> Check:
     """Is Claude Code logged in? The only place that knows how to ask.
 
     `claude auth status` prints JSON and exits 0 when logged in, 1 when not (Claude Code CLI
     reference, checked 2026-10-13); a JSON `"loggedIn": false` also counts as logged out. Any
     other outcome (timeout, crash) is a warning: we couldn't tell either way.
     """
-    fix = f"open Terminal, run `cd {folder} && claude`, log in with your Claude account, then type /exit"
+    fix = f"open {terminal}, run `cd {folder} && claude`, log in with your Claude account, then type /exit"
     result = runner.run([exe, "auth", "status"], env=env, timeout=30)
     data = _json_or_none(result.stdout)
     if result.returncode == 1 or (isinstance(data, dict) and data.get("loggedIn") is False):
@@ -203,7 +204,8 @@ def check_claude(ctx: Context) -> List[Check]:
         return [Check("claude", "fail", "Claude Code isn't installed (or can't be found)",
                       "run `brain tools install`")]
     return [Check("claude", "ok", f"installed ({_first_line(result)})"),
-            check_claude_login(ctx.runner, exe, _engine_env(ctx), ctx.folder),
+            check_claude_login(ctx.runner, exe, _engine_env(ctx), ctx.folder,
+                               SERVER_TERMINAL if ctx.linux else "Terminal"),
             check_claude_trust(ctx)]
 
 
