@@ -5,7 +5,8 @@ afterwards, and ship fixes. Run [dry-run-checklist.md](dry-run-checklist.md) on 
 before the first real session and after any big kit change.
 
 The default is memory only: T3 Code, Claude Code and the `~/brain` folder. Google, Slack and the
-morning brief are add-ons, covered at the end.
+morning brief are add-ons, covered at the end. To give someone a brain on a small Linux server
+instead of their Mac, see "On a Linux server" below.
 
 ## Before the session
 
@@ -65,6 +66,60 @@ these first, as well as the list above:
 
 Leave them with: the brief arrives on workdays at their brief time, or soon after they open the
 Mac; it says when an update is out.
+
+## On a Linux server
+
+The same brain on a small cloud server the person reaches from their browser: T3 Code runs there
+as a background service, reached over Tailscale; Claude Code and `~/brain` sit beside it. An
+admin (someone with `sudo` on the server) prepares it; the kit itself never uses `sudo`. Memory
+only for now: the morning brief schedule isn't available on Linux yet, and Google sign-in on a
+server hasn't been tried.
+
+### What the admin prepares (once, with sudo)
+
+| Step | Command or check | Why |
+|---|---|---|
+| Ubuntu 22.04 or 24.04 LTS, x86_64 or arm64, 4 GB RAM or more, 10 GB free | `lsb_release -d`, `uname -m`, `free -h` | Claude Code needs Ubuntu 20.04+ and 4 GB; the kit needs Python 3.9+, which 22.04 has. |
+| Provider snapshots or backups on | the hosting provider's console | There is no Time Machine: it is the only undo for a real delete. |
+| A plain user for the person, without sudo | `sudo adduser --disabled-password alice` | The brain runs as them; never as root. |
+| A way to log in as them | put your SSH public key in `/home/alice/.ssh/authorized_keys` (owned by alice, mode 600) | You run the installer as them over SSH. `sudo -iu alice` also works: the kit then points systemd at `/run/user/<uid>` itself. |
+| Basic tools (usually there already) | `sudo apt-get install -y curl tar gzip python3` | T3's installer and the kit's downloads. The installer names anything missing. |
+| Lingering on for the person | `sudo loginctl enable-linger alice` | T3's background service starts at boot and keeps running after logout only with lingering. Without it the install says "t3: needs an admin". |
+| Tailscale up on the server, with the person allowed to manage Serve | install from tailscale.com/download/linux, `sudo tailscale up`, then `sudo tailscale set --operator=alice` | `t3 pair --tailscale` publishes T3 over Tailscale Serve HTTPS; a non-root user needs operator rights for that. The tailnet needs MagicDNS and HTTPS certificates turned on. |
+| The person's computer on the same tailnet | Tailscale on their laptop, signed in to your tailnet | The pairing link is a tailnet address. Use Tailscale access rules so only they (and you) reach this server. |
+| Optional: T3's browser tabs | `sudo t3 browser setup` (after the install), only if the person needs T3's browser | Ubuntu 23.10+ blocks the headless Chrome sandbox until then; T3 says so if needed. |
+
+### The install (as the person, over SSH; about 10 minutes)
+
+1. `ssh alice@server`, then paste the install line from the README. It installs Claude Code, the
+   `t3` command (T3's own installer, current release), T3's background service, and `~/brain`,
+   and adds `~/brain` to T3's projects. Re-running it is safe.
+2. Log out and back in (so `~/.profile` puts `brain` on the PATH), then `brain doctor`. Expect
+   only `claude login` and `claude trust` to need doing.
+3. Claude login, best done on a call with the person: `cd ~/brain && claude`, say yes to trusting
+   the folder, choose the Claude subscription login. Claude prints a sign-in link: the person
+   opens it on their computer, signs in with their own Claude account and reads you the code to
+   paste back. Then `/exit`. (They can also do this step themselves later in T3 Code's terminal.)
+4. `t3 pair --tailscale --ttl 1h`: it prints an `https://<server>.<tailnet>.ts.net/` pairing link.
+   Send it to the person privately; it works once. They open it in their browser and T3 Code
+   remembers that browser.
+5. In T3 Code they open the brain project, start a Claude thread and type "set me up". From here
+   the session is the same as on a Mac (the table above), minus Time Machine and the brief.
+
+### Afterwards
+
+- **Kit updates:** the same as on a Mac: the assistant offers `brain update` at the start of a
+  Claude chat. **T3 updates:** T3 offers them in its sidebar (Update), or run `t3 update --yes`
+  over SSH. Claude Code updates itself.
+- **Reports:** `brain report` writes the zip to `~/brain/reports/` on the server; fetch it with
+  `scp alice@server:brain/reports/<file> .` rather than asking them to email it.
+- **New device for the person:** `t3 pair --tailscale --ttl 1h` again. Revoke old ones in T3's
+  Settings, Sharing & access, or `t3 auth session list` / `t3 auth session revoke <id>`.
+- **Keys** (later add-ons such as Slack): the person runs `brain secret set slack` in T3 Code's
+  terminal; there is no pop-up on a server.
+- **Not on Linux yet:** the daily schedule and its morning brief (`brain schedule` says so). The
+  plan is a systemd user timer beside T3's service ([architecture.md](architecture.md),
+  LaunchAgent).
 
 ## Support loop
 

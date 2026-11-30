@@ -4,6 +4,11 @@ This folder is your assistant's memory. It keeps who you are, your goals, the pe
 with, how you write and your tasks, so every chat starts from what it already knows about you. It
 lives on your Mac, in your home folder, as `brain`.
 
+If yours runs on a server instead, you open T3 Code in your browser, and the server's owners look
+after it. Where this guide says Terminal, use T3 Code's terminal; where it says a private Mac box,
+run `brain secret set <name>` there (what you type stays hidden). The people who run the server
+can technically see what is on it, so treat it like a work computer.
+
 ## What it remembers
 
 - `me.md`: who you are, your hours, and how you like to be told things.

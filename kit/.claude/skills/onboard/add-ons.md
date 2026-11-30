@@ -29,11 +29,15 @@ Terminal. An admin or policy error: show the "If Google blocks the sign-in" prom
    Claude in Chrome only works in Chrome: if it opened elsewhere, the user copies the address over.
 2. Show prompt C from `docs/setup-prompts.md`. They come back with "done with Slack".
 3. Run `brain secret set slack --gui`. A private Mac box opens; they paste the token (it starts
-   with `xoxp-`) and click OK. You never see it.
+   with `xoxp-`) and click OK. You never see it. On a Linux server there is no box: they run
+   `brain secret set slack` themselves in T3 Code's terminal and paste it there (it stays hidden).
 4. Run `brain slack whoami`: confirm the workspace and their name. Token rejected: repeat step 3.
    A missing permission: repeat steps 1-3. Then offer `refresh`.
 
 ## brief (5 min)
+
+On a Linux server (`brain doctor` shows `system`) the schedule isn't available yet: say so in one
+line, offer `brain brief --detach` for a brief now, and stop.
 
 1. Run `brain google status`. Not connected: offer `google` first.
 2. Ask what time they'd like the brief; set `brief_time` (like `"08:00"`) in `.kit/config.json`,

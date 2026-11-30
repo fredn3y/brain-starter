@@ -3,8 +3,8 @@
 What stops the brain from doing harm, how strong each guard is, and where the data goes.
 
 **Hard** guards are enforced outside the AI (Google, Slack, Anthropic). **Soft** guards are text
-patterns or instructions on the user's Mac: they stop honest mistakes and most prompt-injection
-attempts, but a determined agent could get around them.
+patterns or instructions on the user's Mac (or server): they stop honest mistakes and most
+prompt-injection attempts, but a determined agent could get around them.
 
 A new brain is memory only: no Google login, no Slack token and no schedule exist until the user
 asks for them. The Google and Slack rows below apply only once those are connected. The soft
@@ -19,11 +19,12 @@ guards against sending are installed from the start either way.
 | Slack user token with read-only scopes, no bot (once connected) | hard | Posting, editing, reacting, inviting. | It reads whatever the user can read in their channels and DMs, and searches the workspace. |
 | No computer-use tool installed by the kit | kit choice | The agent driving apps on the user's Mac. | Claude in Chrome is used only to set up the Google and Slack add-ons, with the user watching. The kit can't stop the user adding other Claude features themselves. |
 | Secrets in the macOS Keychain, typed into a hidden dialog | hard-ish | Tokens in chat, files, logs or the AI's context. | Any process running as the user could ask the Keychain. |
+| Linux: secrets in private files (`~/.config/brain-secrets`, folder 0700, files 0600), typed at a hidden terminal prompt | hard-ish | The same, plus other users of the server reading them (loose permissions are refused). | Any process running as the user can read the files, as with the Keychain; anyone with root or `sudo` on the server can too. Only the guard and deny rules keep the AI out. |
 | gws wrapper (`.kit/bin/gws`) | soft | `+send`, `+reply`, `+reply-all`, `+forward` after `gmail`; the word `send` as a command word after `gmail` wherever options sit (`users --format json messages send`); `auth … export`. | Only when `gws` resolves to the wrapper; the real binary by full path skips it (the hook catches that in Claude). |
-| Claude Code PreToolUse hook (`brain-guard`) | soft | Sends (full paths, options between words, line continuations, `sh -c`, `eval`, `$(…)`, subshells, `xargs`), Slack posting endpoints, Keychain reads (`security` with any options, `security -i`), credential files, `brain _apply`, edits to kit files; destructive commands (see the next row). | Tokenises the command text: encoded commands (base64 into a shell) or another language's HTTP client can slip past. It allows the call if the hook itself crashes. |
+| Claude Code PreToolUse hook (`brain-guard`) | soft | Sends (full paths, options between words, line continuations, `sh -c`, `eval`, `$(…)`, subshells, `xargs`), Slack posting endpoints, Keychain reads (`security` with any options, `security -i`), Linux key files (`brain-secrets` anywhere in a command or path, and through Read, Grep, Edit and Write, including a Grep over a folder that holds them), credential files, `brain _apply`, edits to kit files; destructive commands (see the next row). | Tokenises the command text: encoded commands (base64 into a shell) or another language's HTTP client can slip past. It allows the call if the hook itself crashes. |
 | Destructive commands (hook, deny rules, Codex rules) | soft | `rm` whenever it is recursive (`-r`, `-R`, `--recursive`, alone or with other letters, e.g. `-rf`, `-fr`, `-r -f`, `/bin/rm`); `sudo`, `pkill`, `killall`; `git clean`, `git reset --hard`, `git push` with `--force`, `-f`, `--force-with-lease` (the hook also catches `+branch`). The hook sees these anywhere in a command, as for sends. Block messages for deletes point to `brain trash`, which only moves items into `~/.Trash`. | Text matching only: another language's file-delete call (`python3 -c "import shutil; …"`), `find … -delete`, `rsync --delete`, an encoded command or a git alias still get through. Deny rules and Codex rules catch only the common spellings in fixed places (`rm -vrf …`, `rm dir -r` or `sh -c '…'` pass the deny rules; `git push origin main --force` and `--force-with-lease=…` pass the Codex rules); the hook catches those. `brain trash` itself refuses the home folder, the brain folder, anything outside home and kit files. |
-| Claude Code deny rules (`.claude/settings.json`) | soft | The same sends (incl. `gws * send *`), `gws auth export`, Keychain reads (incl. `security -i`), reading credential files, `brain _apply`, the common spellings of the destructive commands above. Deny rules block in every mode, including bypass. The allow list grants only read-only `brain` commands. | They match the command as written: `/full/path/gws …` or `sh -c '…'` slip past (per Anthropic's docs). A settings file that fails validation is silently ignored in `-p` runs. |
-| Codex forbidden rules (`~/.codex/rules/brain-starter.rules`) | soft | The same sends, `gws auth export`, Keychain reads (incl. `security -q …`, `security -i`), `brain _apply`, the common spellings of the destructive commands above; gws options placed between the command words are refused outright. | Exact word positions: a full path or an unlisted option doesn't match. They load for every project on the Mac, so `sudo`, `rm -rf` and force-pushes are refused in other Codex projects too. Enforcement in T3's Full access is read from source, not yet seen live. |
+| Claude Code deny rules (`.claude/settings.json`) | soft | The same sends (incl. `gws * send *`), `gws auth export`, Keychain reads (incl. `security -i`), reading credential files and the Linux key folder (Read rules also cover Grep and Glob, best effort), `brain _apply`, the common spellings of the destructive commands above. Deny rules block in every mode, including bypass. The allow list grants only read-only `brain` commands. | They match the command as written: `/full/path/gws …` or `sh -c '…'` slip past (per Anthropic's docs). A settings file that fails validation is silently ignored in `-p` runs. |
+| Codex forbidden rules (`~/.codex/rules/brain-starter.rules`) | soft | The same sends, `gws auth export`, Keychain reads (incl. `security -q …`, `security -i`), `brain _apply`, the common spellings of the destructive commands above; gws options placed between the command words are refused outright. | Exact word positions: a full path or an unlisted option doesn't match. They don't cover reading files at all, so on Linux `cat ~/.config/brain-secrets/slack` (like `cat ~/.claude/.credentials.json` anywhere) isn't stopped in Codex, and the Claude hook doesn't run there. They load for every project on the Mac, so `sudo`, `rm -rf` and force-pushes are refused in other Codex projects too. Enforcement in T3's Full access is read from source, not yet seen live. |
 | `AGENTS.md` rules and skills | soft | Everything above, as policy: drafts only, no secrets in chat, read only, nothing deleted for good (`brain trash` instead), no `sudo`, no stopping other programs. | Instructions, not enforcement. |
 
 ## Known gaps
@@ -54,15 +55,38 @@ guards against sending are installed from the start either way.
   on the allow list, so outside Full access Claude asks permission first. Codex chats don't get the
   notice.
 
+## On a Linux server
+
+When the brain runs on a server the person reaches from their browser, these also apply:
+
+- **The server's admins can read everything on it.** Anyone with root or `sudo` (Fred's team,
+  the hosting provider's console) can read the person's notes, tasks, saved keys and Claude
+  login. Keep the list of people with `sudo` short, and tell the person, as the user guide does.
+- **Reaching T3 Code.** T3's service listens only on the server itself; `t3 pair --tailscale`
+  publishes it with Tailscale Serve over HTTPS inside the tailnet. Everyone on the tailnet can
+  reach that address; the one-time pairing link (a password: never in screenshots, logs or chat)
+  is what lets a device in. Limit who on the tailnet can reach the server with Tailscale access
+  rules, and revoke devices in T3's Settings, Sharing & access (or `t3 auth session list`).
+- **T3 Code keeps running** whenever the server is on (lingering), so threads and agents work
+  with nobody watching, in Full access by default, as on a Mac.
+- **Deletes**: no Time Machine. Server snapshots or backups from the hosting provider are the
+  only cover; set them up when the server is made.
+- **Codex has no file guard** for the key files (see the Codex rules row).
+- **Shell searches over the home folder** (`grep -r … ~`) aren't caught by the hook, which
+  matches text: only Claude's Grep tool is checked against the key folder.
+
 ## Where the data lives
 
-- The user's notes, tasks, briefs, ledgers and logs stay in `~/brain` on their Mac.
+- The user's notes, tasks, briefs, ledgers and logs stay in `~/brain` on their Mac (or on their
+  server, where its admins and hosting provider can reach them too).
 - Once connected, Google and Slack data stays in those services; the brain reads it on demand
   and keeps a local Slack history in `ledgers/slack/`.
 - What the assistant reads is sent to the AI provider (Anthropic for Claude, OpenAI for Codex) to
   process.
 - Keys: Google's login is stored by gws (encrypted, key in the Keychain); the Slack token and any
-  other key are Keychain items named `brain.<name>`.
+  other key are Keychain items named `brain.<name>`. On Linux they are files in
+  `~/.config/brain-secrets/`, and Claude Code keeps its own login in `~/.claude/.credentials.json`
+  (0600), per Anthropic's docs.
 - Whoever helps the user gets nothing unless the user sends a `brain report` zip (redacted; no
   mail, tasks, briefs or notes).
 

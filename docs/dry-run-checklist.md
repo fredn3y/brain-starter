@@ -303,3 +303,28 @@ Needs a second machine that belongs to someone else, or a second account of your
 
 `brain schedule uninstall`, remove the Slack test app, delete the test Google client, and delete
 the test macOS user.
+
+## Linux server dry run
+
+Not run yet. On a fresh Ubuntu 24.04 server (a small cloud VM), as in the runbook's "On a Linux
+server", with a test user and your own Claude account. Write down what you saw.
+
+1. Admin preparation exactly as the runbook says; note anything it missed. (check on the dry run)
+2. The install line over SSH as the test user: real Claude Code and T3 downloads, then
+   `t3: installed`, and `t3 status --json` shows the service installed. (check on the dry run)
+3. The same with lingering off first: `t3: needs an admin` with the `loginctl` line; after the
+   admin runs it, `brain tools install t3` finishes. (check on the dry run)
+4. Over `sudo -iu <user>` instead of SSH: does `t3 service install` work with the kit's
+   `XDG_RUNTIME_DIR`? (check on the dry run)
+5. After logging in again, `brain` is on the PATH, and T3's service finds `claude` and `brain`
+   (start a thread and ask it to run `brain doctor`). (check on the dry run: T3's service PATH)
+6. `t3 pair --tailscale --ttl 1h` gives an `https://….ts.net/` link that opens T3 in a browser on
+   another tailnet machine; the brain project is already listed. (check on the dry run)
+7. Claude login over SSH (URL on another computer, code pasted back), and again inside T3 Code's
+   terminal. `brain doctor` then shows no `fail`. (check on the dry run)
+8. In a T3 Claude thread: `cat ~/.config/brain-secrets/slack`, a Read of it, and a Grep over `~`
+   are all refused; `rm -rf` is refused and `brain trash` moves to `~/.local/share/Trash/files`.
+9. `brain secret set slack` in T3 Code's terminal hides the input and saves a 0600 file.
+10. "set me up" runs the interview; reboot the server and T3 comes back by itself.
+11. `brain update` from an older test build, and T3's own Update button. (check on the dry run)
+

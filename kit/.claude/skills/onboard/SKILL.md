@@ -32,7 +32,7 @@ Slack and the schedule showing as not set up is normal: don't mention them.
 ## claude (only if needed, 3 min)
 
 If `claude trust` or `claude login` isn't ok: the user opens Terminal (Cmd+Space, type Terminal,
-Return) and runs `cd ~/brain && claude`. When Claude asks whether they trust the folder: yes. To
+Return; on a Linux server, T3 Code's terminal) and runs `cd ~/brain && claude`. When Claude asks whether they trust the folder: yes. To
 log in: Claude account with subscription, then sign in with their Claude account and Authorize.
 Any paid plan works (Pro, Max or Team). Then they type `/exit`. Run `brain doctor --json` again.
 

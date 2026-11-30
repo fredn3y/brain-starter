@@ -5,10 +5,21 @@ changes.
 
 ## What the kit is
 
-A template "company brain" that runs on one person's Mac in `~/brain`. The kit contributes
+A template "company brain" that runs in `~/brain` on one person's Mac, or on a small Linux server
+of their own (Ubuntu LTS, x86_64 or arm64) that they reach from a browser. The kit contributes
 rules, skills and a small Python CLI (`brain`). The person's answers, tasks and history are theirs
 and never shipped or overwritten. Claude Code and Codex share the same files. The chat UI is
 T3 Code; the CLI and launchd job work without it.
+
+On Linux the product is the same (same `brain` commands, guard, skills and `brain update`); what
+differs sits behind narrow functions: `osinfo.py` says which system it is; tools.json carries
+per-tool `linux` overrides; T3 Code is T3's command-line server run as its own systemd user
+service (`t3_server.py`) instead of the desktop app; keys live in private files
+(`secret_files.py`) instead of the Keychain; `brain trash` uses the freedesktop.org trash; the
+PATH block goes in `~/.profile`; doctor adds server checks (`doctor_linux.py`). An admin runs the
+installer over SSH as the person (never root). The kit never runs `sudo`: what needs it
+(packages, lingering, Tailscale) is named with the exact command. The daily schedule
+(launchd) has no Linux version yet: `brain schedule` says so.
 
 A fresh install is memory only: T3 Code, Claude Code under it (T3 needs it and doesn't bundle
 it) and the brain folder. Google (`gws`), Codex, Slack and the daily schedule with its morning
@@ -19,7 +30,7 @@ consultant doing the full setup can ask for the extra tools up front (`BRAIN_EXT
 ## Repo layout
 
 ```text
-install.sh                  one-line installer (bash 3.2: macOS default shell tools only)
+install.sh                  one-line installer (bash 3.2: macOS default shell tools only; Linux too)
                             env: BRAIN_EXTRA_TOOLS="gws,codex" -> `brain install --with gws,codex`
 kit/                        files that land in ~/brain as KIT-OWNED (replaced on update)
   AGENTS.md  CLAUDE.md
@@ -102,10 +113,15 @@ Module ownership:
 | `schedule.py` | pure due-job computation (slots, intervals, missed days) |
 | `catchup.py` | `brain catchup`: lock, run due jobs in order, notify, record |
 | `lock.py` | non-blocking `fcntl.flock` on `.kit/run.lock` |
-| `notify.py` | macOS notification via osascript (no-op elsewhere); `brain notify-test` |
-| `launchagent.py` | `brain schedule install|uninstall|status`: plist + launchctl; `job_env()` = the one PATH/HOME/USER env for jobs, doctor and reports |
-| `secrets.py` | `brain secret set|check|delete <name>`: Keychain via `security` |
+| `notify.py` | macOS notification via osascript (no-op elsewhere; `brain notify-test` says so on Linux) |
+| `launchagent.py` | `brain schedule install|uninstall|status`: plist + launchctl (Mac only; Linux says it isn't available yet); `job_env()` = the one PATH/HOME/USER env for jobs, doctor and reports |
+| `secrets.py` | `brain secret set|check|delete <name>`: Keychain via `security`, or Linux key files; `get/exists/store/delete` pick the store (see Secrets) |
+| `secret_files.py` | Linux key store: `~/.config/brain-secrets/<name>`, folder 0700, files 0600 |
+| `osinfo.py` | which system: `detect(runner)` (`uname -s`), `current()`, `/etc/os-release` name |
+| `t3_server.py` | Linux: T3's service status (`t3 status --json`), lingering (`loginctl`), `t3 service install`, `t3 project add` |
 | `doctor.py` | `brain doctor [--json] [--quick]`: checks with ok/warn/fail/info + fix hint (see Doctor) |
+| `doctor_base.py` | `Check`, `Context` and helpers shared by the doctor modules |
+| `doctor_linux.py` | server-only checks (each returns nothing on a Mac) |
 | `report.py` | `brain report`: redacted diagnostics zip in `reports/` |
 | `gws.py` | run gws (JSON), refuse send methods, auth status, draft helper |
 | `google_cli.py` | `brain google connect|status`, `brain draft email`; `connect` first installs gws when it's missing |
@@ -125,12 +141,12 @@ Module ownership:
 | `snapshot.py` | pre-update snapshots and restores (exact modes and links) |
 | `tools.py` | `brain tools install [NAME…] [--force]|status`: external tools from `tools.json`; no names = the standard set |
 | `mac_apps.py` | find an installed `.app` by name pattern; read an app's `latest-mac.yml` update feed (no YAML library) |
-| `install.py` | `brain install [--with TOOLS]`: fresh install from a release dir (used by install.sh); `chmod 700` the workspace |
+| `install.py` | `brain install [--with TOOLS]`: fresh install from a release dir (used by install.sh); `chmod 700` the workspace; PATH block in `~/.zprofile` (Mac) or `~/.profile` (+ `~/.bash_profile`/`~/.bash_login` when present) on Linux |
 | `session_start.py` | `brain _session-start` (hidden): Claude Code SessionStart hook, says when a kit update is waiting |
 | `repair.py` | `brain repair`: re-link skills for Codex, re-copy Codex rules, fix the `brain` link and PATH block |
-| `guard.py` | Claude Code PreToolUse hook (`.kit/bin/brain-guard`): blocks sends, secret reads, kit-file edits |
+| `guard.py` | Claude Code PreToolUse hook (`.kit/bin/brain-guard`): blocks sends, secret reads (Keychain, key files, credential files; also by Read, Grep, Edit, Write), kit-file edits |
 | `destructive.py` | the hook's rules for destructive commands: recursive `rm`, `sudo`, `pkill`, `killall`, `git clean`, `git reset --hard`, force-pushes |
-| `trash.py` | `brain trash <path>...`: move items to `~/.Trash`, never delete (see Trash) |
+| `trash.py` | `brain trash <path>...`: move items to the Trash (`~/.Trash`, or Linux's `~/.local/share/Trash`), never delete (see Trash) |
 
 ## Task files
 
@@ -216,8 +232,15 @@ home folder, the home folder, the Trash or anything in it, the brain folder or a
 it, `.kit/`, and kit-owned files (the manifest's `kit_files`, plus `AGENTS.md`, `CLAUDE.md` and
 `.claude/settings.json`) or folders holding them. A final link is moved, not its target. Each
 move prints `Moved <path> to the Trash.` (with the new name when it changed). Exit 0 when all
-moved, 1 if any was refused, 2 off a Mac (nothing moved). Finder's "Put Back" doesn't know
-these items. It changes files, so it stays off the allow list.
+moved, 1 if any was refused, 2 on a system that is neither a Mac nor Linux (nothing moved).
+Finder's "Put Back" doesn't know these items. It changes files, so it stays off the allow list.
+
+On Linux the Trash is the freedesktop.org one (the default home trash; `XDG_DATA_HOME` is not
+read): the item goes to `~/.local/share/Trash/files/`
+and an `info/<name>.trashinfo` note (`Path=` the URL-escaped original, `DeletionDate=`) is
+written first with `O_EXCL`, removed again if the move fails. A name is free only when neither
+`files/<name>` nor `info/<name>.trashinfo` exists. The same refusals apply, with the Trash folder
+as the "already in the Trash" root; a failed move asks "whoever looks after the server".
 
 ## Tools (`.kit/tools.json`)
 
@@ -226,10 +249,11 @@ these items. It changes files, so it stays off the allow list.
 | Field | Type | Meaning |
 |---|---|---|
 | `name` | string | `claude`, `t3`, `gws`, `codex` (what `brain tools install NAME` takes) |
+| `linux` | object, optional | `check` and/or `install` that replace the tool's own on Linux; the tool's own fields are the Mac's |
 | `required` | bool | setup isn't finished without it (only `claude`) |
 | `default` | bool, absent = true | in the standard set: a fresh `brain install` and `brain tools install` with no names get it (`claude`, `t3`); `false` = add-on, installed only by name (`gws`, `codex`) |
 | `check` | list of strings | the command that proves it runs (`[]` for apps) |
-| `install.type` | string | `script`, `archive-binary`, `mac-app-zip`, `mac-app-feed`, `manual` |
+| `install.type` | string | `script`, `archive-binary`, `mac-app-zip`, `mac-app-feed`, `t3-server`, `manual` |
 
 Per type: `script` takes `url` (https), `shell` (`bash`|`sh`), optional `args`. `archive-binary`
 takes `version`, `assets.<arm64|x86_64>.url` + `sha256` and/or `sha512` (hex), `binary`, `dest`.
@@ -244,6 +268,22 @@ matching `app_glob` counts as present and is never replaced (T3 updates itself; 
 reinstalls beside it). `brain doctor`'s `t3 app` check uses the same pattern
 (`mac_apps.T3_APP_GLOB`). T3's `SHA256SUMS` covers only its CLI tarballs, so the feed is the
 integrity source for the desktop zips. A `TODO` url or hash is refused, never guessed.
+
+`load_tools(path, platform)` returns each tool as that system installs it (`for_platform`:
+the `linux` object's `check`/`install` in place of the tool's own, override objects dropped); the
+Mac gets exactly the tools it got before Linux support. `brain install` and `brain tools install`
+get the platform from `osinfo.detect` (`uname -s` through the Runner); the `mac-app-*` types are
+refused anywhere but a Mac (status `unavailable`). On Linux: `claude` and `codex` use the same
+vendor scripts; `gws` uses upstream's `*-unknown-linux-gnu` builds at the same pinned version;
+`t3` is `t3-server`: `url` + `shell` like `script` (T3's own installer, `https://t3.codes/install.sh`,
+which puts `t3` in `~/.local/bin`, needs only sh, tar, sha256sum and curl, and takes T3's current
+stable release: nothing is pinned), then T3's background service. If `t3 status --json` says the
+service is installed, nothing more is done (T3 updates and restarts itself). Otherwise lingering
+is read (`loginctl show-user <user> --property=Linger --value`): `no` gives status `needs-admin`
+with `sudo loginctl enable-linger <user>` (the kit never runs it); `yes` or unknown runs
+`t3 service install` (with `XDG_RUNTIME_DIR=/run/user/<uid>` when the shell lacks it). After the
+tools, `brain install` runs `t3 project add ~/brain --title brain` (best effort). `needs-admin`
+doesn't stop the install; it prints "An admin needs to run the command named above".
 
 `brain install` installs the standard set plus `--with` names (repeatable, comma or space
 separated; unknown names are skipped with a note). When a required tool still isn't there it
@@ -262,9 +302,20 @@ Mac exits 0: `google` without gws or without a saved Google login ("Google isn't
 `last catch-up` check. A Google login that was saved and has since expired, been revoked or lost
 permissions stays `fail`; an unreadable `gws auth status` is `warn`.
 
+On Linux the Mac-only checks (`macos`, `command line tools`, `time machine`, `mdm`, `t3 app`)
+are skipped and `doctor_linux.py` adds: `system` (the `/etc/os-release` name), `server tools`
+(`curl`, `tar`; fail with the `sudo apt-get install -y …` line for an admin), `t3 server` (not
+installed = info; service not set up or lingering off = warn with the fix), `tailscale` (missing =
+info, not connected = warn) and `saved keys` (warn when a key file or the folder is readable by
+others; silent otherwise). `slack` reads the key files; `schedule` is info ("isn't available on
+Linux servers yet"); fixes that need sudo say "ask whoever looks after this server to run …".
+The `claude login` fix points to "a terminal on the server (T3 Code's terminal, or SSH)".
+
 ## Claude Code hooks (`kit/.claude/settings.json`)
 
-- `PreToolUse` (Bash|Read|Edit|Write|MultiEdit|NotebookEdit): `${CLAUDE_PROJECT_DIR}/.kit/bin/brain-guard`.
+- `PreToolUse` (Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit): `${CLAUDE_PROJECT_DIR}/.kit/bin/brain-guard`.
+  Read, Edit and Write on a secret path are blocked; Grep also when its folder (or, with no path,
+  the working folder) holds `~/.config/brain-secrets`.
 - `SessionStart`, matcher `startup`, command `${CLAUDE_PROJECT_DIR}/.kit/bin/brain`, args
   `["_session-start"]`, `timeout` 10 s. At most once per `update_check_hours` (counting the
   scheduled job's checks and the hook's own tries) it runs the same release check
@@ -327,12 +378,21 @@ the next brief. Runs never overlap (`lock.py`); a second runner exits 0 at once.
 
 ## LaunchAgent
 
-Label `local.brain-starter.catchup`; `ProgramArguments` =
+Mac only (Linux: `brain schedule` exits 2 saying it isn't available yet; plan below). Label `local.brain-starter.catchup`; `ProgramArguments` =
 `/usr/bin/caffeinate -i -s <python3> <ws>/.kit/bin/brain catchup`;
 `StartCalendarInterval` = `[{Hour: H, Minute: M}]` (brief time) + `[{Minute: 0}]` (hourly);
 `RunAtLoad` true; `WorkingDirectory` = workspace; `EnvironmentVariables.PATH` =
 `<ws>/.kit/bin:~/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`
 (absolute); logs to `logs/launchd.log`. Installed with `launchctl bootstrap gui/<uid>`.
+
+Planned for Linux (not built): a systemd user timer in `~/.config/systemd/user/`,
+`brain-catchup.service` (`Type=oneshot`, `ExecStart=<python3> <ws>/.kit/bin/brain catchup`,
+`WorkingDirectory=<ws>`, `Environment=` the same `job_env()` PATH/HOME/USER/BRAIN_HOME) and
+`brain-catchup.timer` (`OnCalendar=*-*-* HH:MM:00` for the brief time plus `OnCalendar=hourly`,
+`Persistent=true` so a missed slot runs at boot), enabled with `systemctl --user daemon-reload` and
+`enable --now`; status from `systemctl --user show` (`ActiveState`, `Result`, `ExecMainStatus`);
+it needs lingering, like T3's service. `launchagent.py` would keep `job_env()` and the CLI, with
+the plist and the units behind two small backend modules.
 
 ## Secrets
 
@@ -341,6 +401,15 @@ Keychain generic passwords, service `brain.<name>`, account = `$USER`. Names: `s
 `CLAUDE_CODE_OAUTH_TOKEN`), `airwallex-client-id`, `airwallex-key` (later). Values never printed, logged, or passed to an
 engine. `brain secret set <name> --gui` uses a hidden-input macOS dialog so onboarding in chat
 never sees the value. Google credentials are gws's own (encrypted, key in Keychain).
+
+Linux (`secrets.uses_files()`): one file per key, `~/.config/brain-secrets/<name>` (always under
+the home folder; `XDG_CONFIG_HOME` is ignored so the deny rule's path holds), folder 0700, file
+0600 holding the value and a newline. Writes go to a temporary 0600 file opened with `O_EXCL`,
+then `os.replace`; links are refused (`O_NOFOLLOW`); a key file or folder that isn't the user's or
+has any group/other bit is refused on read with the `chmod` to run (saving again re-privates the
+folder). `set` never shows a dialog: with `--gui` or without a terminal it exits 2 and says to run
+`brain secret set <name>` in T3 Code's terminal or over SSH. The guard, the deny rules
+(`Read`/`Edit(~/.config/brain-secrets/**)`) and AGENTS.md keep the AI out of the folder.
 
 ## Updates (see `apply.py` / `update.py`)
 
