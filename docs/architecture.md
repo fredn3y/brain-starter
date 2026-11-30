@@ -306,8 +306,7 @@ Mac exits 0: `google` without gws or without a saved Google login ("Google isn't
 permissions stays `fail`; an unreadable `gws auth status` is `warn`.
 
 On Linux the Mac-only checks (`macos`, `command line tools`, `time machine`, `mdm`, `t3 app`)
-are skipped and `doctor_linux.py` adds: `system` (the `/etc/os-release` name), `server tools`
-(`curl`, `tar`; fail with the `sudo apt-get install -y …` line for an admin), `t3 server` (not
+are skipped and `doctor_linux.py` adds: `system` (the `/etc/os-release` name), `t3 server` (not
 installed = info; service not set up, or a problem in `t3 service status` such as
 `service-stopped`, `service-disabled` or `linger-disabled` = warn with `brain tools install t3`), `tailscale` (missing =
 info, not connected = warn) and `saved keys` (warn when a key file or the folder is readable by

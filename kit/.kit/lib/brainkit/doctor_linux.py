@@ -13,7 +13,6 @@ from . import osinfo, secret_files, t3_server
 from .doctor_base import Check, Context, run_tool
 
 ADMIN = "ask whoever looks after this server to run `{command}`"
-BASICS = (("curl", "curl"), ("tar", "tar"))  # (command, Ubuntu package)
 TAILSCALE_GET = "ask whoever looks after this server to install Tailscale (https://tailscale.com/download/linux)"
 
 
@@ -21,19 +20,6 @@ def check_system(ctx: Context) -> Optional[Check]:
     if not ctx.linux:
         return None
     return Check("system", "ok", f"{osinfo.linux_name()} (Linux server)")
-
-
-def check_basics(ctx: Context) -> Optional[Check]:
-    """What T3's installer and the kit's downloads need; the Mac has them built in."""
-    if not ctx.linux:
-        return None
-    missing = [(name, package) for name, package in BASICS if ctx.run([name, "--version"]).returncode == 127]
-    if not missing:
-        return Check("server tools", "ok", "curl and tar are installed")
-    names = " ".join(name for name, _ in missing)
-    packages = " ".join(package for _, package in missing)
-    return Check("server tools", "fail", f"missing on this server: {names}",
-                 ADMIN.format(command=f"sudo apt-get install -y {packages}"))
 
 
 def check_t3_server(ctx: Context) -> List[Check]:

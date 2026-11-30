@@ -25,8 +25,6 @@ USER = "alice"
 def server_runner(service=True, problems=(), tailscale=True):
     fake = FakeRunner()
     fake.on("uname", "-m", result=Result(0, "x86_64\n"))
-    fake.on("curl", "--version", result=Result(0, "curl 8.5.0\n"))
-    fake.on("tar", "--version", result=Result(0, "tar (GNU tar) 1.35\n"))
     fake.on("claude", "--version", result=Result(0, "2.1.300 (Claude Code)\n"))
     fake.on("claude", "auth", "status", result=Result(0, '{"loggedIn": true}'))
     fake.on("t3", "--version", result=Result(0, "t3 v0.1.14\n"))
@@ -75,7 +73,7 @@ def test_healthy_memory_only_server_has_no_problems(server):
     problems = [(c.name, c.message) for c in checks if c.status in ("warn", "fail")]
     assert problems == []
     names = [c.name for c in checks]
-    assert names == ["system", "cpu", "server tools", "python", "kit", "folders", "settings", "claude",
+    assert names == ["system", "cpu", "python", "kit", "folders", "settings", "claude",
                      "claude login", "claude trust", "codex", "google", "slack", "schedule", "disk",
                      "t3 server", "tailscale"]
     found = {c.name: c for c in checks}
@@ -115,13 +113,6 @@ def test_missing_t3_and_tailscale_are_information(server):
     assert found["t3 server"].status == "info" and "brain tools install t3" in found["t3 server"].fix
     assert found["tailscale"].status == "info" and "tailscale.com" in found["tailscale"].fix
     assert not any(c.status == "fail" for c in found.values())
-
-
-def test_missing_server_tools_fail_with_the_apt_line(server):
-    server.runner.rules.insert(0, (("curl",), Result(127)))
-    check = server.by_name()["server tools"]
-    assert check.status == "fail" and "curl" in check.message
-    assert "sudo apt-get install -y curl" in check.fix
 
 
 def test_slack_and_the_claude_token_come_from_key_files(server, monkeypatch):

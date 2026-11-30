@@ -58,12 +58,3 @@ def linux_name(path: Optional[Path] = None) -> str:
         if sep:
             values[key.strip()] = value.strip().strip('"').strip("'")
     return values.get("PRETTY_NAME") or values.get("NAME") or "Linux"
-
-
-def describe(platform: str, path: Optional[Path] = None) -> str:
-    """A short name for messages: 'macOS' or e.g. 'Ubuntu 24.04.1 LTS'."""
-    if is_mac(platform):
-        return "macOS"
-    if is_linux(platform):
-        return linux_name(path)
-    return platform

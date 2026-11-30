@@ -27,8 +27,8 @@ from . import secrets as keychain
 from .mac_apps import T3_APP_GLOB, find_app
 from .config import Config
 from .doctor_base import Check, Context, _first_line, _json_or_none, run_tool
-from .doctor_linux import (check_basics, check_key_files, check_system,  # noqa: F401 (CHECKS)
-                           check_t3_server, check_tailscale)
+from .doctor_linux import (check_key_files, check_system, check_t3_server,  # noqa: F401 (CHECKS)
+                           check_tailscale)
 from .launchagent import job_env
 from .paths import Workspace
 from .report import redact, redact_secrets
@@ -401,7 +401,7 @@ def check_t3_app(ctx: Context) -> Optional[Check]:
 # (name, function name). Looked up at run time so tests can replace a check.
 CHECKS = [
     ("macos", "check_macos"), ("system", "check_system"), ("cpu", "check_cpu"),
-    ("command line tools", "check_command_line_tools"), ("server tools", "check_basics"),
+    ("command line tools", "check_command_line_tools"),
     ("python", "check_python"), ("kit", "check_kit"), ("folders", "check_folders"),
     ("settings", "check_settings"), ("claude", "check_claude"), ("codex", "check_codex"),
     ("google", "check_google"), ("slack", "check_slack"), ("schedule", "check_schedule"),

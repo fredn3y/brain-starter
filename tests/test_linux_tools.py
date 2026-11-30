@@ -42,9 +42,8 @@ def test_osinfo_names_the_system(tmp_path):
     assert osinfo.detect(FakeRunner().on("uname", "-s", result=Result(0, "Darwin\n"))) == "darwin"
     assert osinfo.detect(FakeRunner()) == osinfo.current()  # uname missing: Python's answer
     release = write(tmp_path / "os-release", 'NAME="Ubuntu"\nPRETTY_NAME="Ubuntu 24.04.1 LTS"\n')
-    assert osinfo.describe("linux", release) == "Ubuntu 24.04.1 LTS"
+    assert osinfo.linux_name(release) == "Ubuntu 24.04.1 LTS"
     assert osinfo.linux_name(tmp_path / "missing") == "Linux"
-    assert osinfo.describe("darwin") == "macOS"
 
 
 # ---------------------------------------------------------------- tools.json
