@@ -62,11 +62,12 @@ When the brain runs on a server the person reaches from their browser, these als
 - **The server's admins can read everything on it.** Anyone with root or `sudo` (Fred's team,
   the hosting provider's console) can read the person's notes, tasks, saved keys and Claude
   login. Keep the list of people with `sudo` short, and tell the person, as the user guide does.
-- **Reaching T3 Code.** T3's service listens only on the server itself; `t3 pair --tailscale`
-  publishes it with Tailscale Serve over HTTPS inside the tailnet. Everyone on the tailnet can
-  reach that address; the one-time pairing link (a password: never in screenshots, logs or chat)
-  is what lets a device in. Limit who on the tailnet can reach the server with Tailscale access
-  rules, and revoke devices in T3's Settings, Sharing & access (or `t3 auth session list`).
+- **Reaching T3 Code.** T3's service listens only on the server itself; T3 Connect reaches it
+  through an outbound Cloudflare tunnel, with no open inbound port. Two trade-offs: access relies
+  on T3's hosted sign-in and Cloudflare's tunnel being up and trustworthy, and the person's T3
+  account is what lets a device in, so anyone who gets into that account reaches the server. Link
+  it to their own account, never a shared one; revoke devices in T3's Settings, Sharing & access,
+  where "Require approval for new devices" can also be turned on.
 - **T3 Code keeps running** whenever the server is on (lingering), so threads and agents work
   with nobody watching, in Full access by default, as on a Mac.
 - **Deletes**: no Time Machine. Server snapshots or backups from the hosting provider are the

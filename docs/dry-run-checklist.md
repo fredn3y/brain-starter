@@ -319,13 +319,19 @@ server", with a test user and your own Claude account. Write down what you saw.
 5. After logging in again, `brain` is on the PATH, and T3's service finds `claude` and `brain`:
    run `which brain claude` in T3 Code's own terminal, then start a thread and ask it to run
    `brain doctor`. (check on the dry run: T3's service PATH)
-6. `t3 pair --tailscale --ttl 1h` gives an `https://….ts.net/` link that opens T3 in a browser on
-   another tailnet machine; the brain project is already listed. (check on the dry run)
-7. Claude login over SSH (URL on another computer, code pasted back), and again inside T3 Code's
+6. `t3 connect` over SSH: it installs `cloudflared` without asking and prints a sign-in URL and
+   code (note the wording); the person finishes it on their computer with their own T3 account
+   (how is a new one made?), and after the restart it says "T3 Connect is reachable". At
+   app.t3.codes with that account the server is listed, with the brain project. `brain doctor`
+   shows `t3 connect` as info before and ok after. (check on the dry run)
+7. After a reboot, and after `brain tools install t3` repairs a stopped service, T3 Connect is
+   back with nothing re-run. With outbound 7844 blocked, `t3 connect status` names it. (check on
+   the dry run)
+8. Claude login over SSH (URL on another computer, code pasted back), and again inside T3 Code's
    terminal. `brain doctor` then shows no `fail`. (check on the dry run)
-8. In a T3 Claude thread: `cat ~/.config/brain-secrets/slack`, a Read of it, and a Grep over `~`
+9. In a T3 Claude thread: `cat ~/.config/brain-secrets/slack`, a Read of it, and a Grep over `~`
    are all refused; `rm -rf` is refused and `brain trash` moves to `~/.local/share/Trash/files`.
-9. `brain secret set slack` in T3 Code's terminal hides the input and saves a 0600 file.
-10. "set me up" runs the interview; reboot the server and T3 comes back by itself.
-11. `brain update` from an older test build, and T3's own Update button. (check on the dry run)
+10. `brain secret set slack` in T3 Code's terminal hides the input and saves a 0600 file.
+11. "set me up" runs the interview.
+12. `brain update` from an older test build, and T3's own Update button. (check on the dry run)
 

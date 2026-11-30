@@ -70,10 +70,10 @@ Mac; it says when an update is out.
 ## On a Linux server
 
 The same brain on a small cloud server the person reaches from their browser: T3 Code runs there
-as a background service, reached over Tailscale; Claude Code and `~/brain` sit beside it. An
-admin (someone with `sudo` on the server) prepares it; the kit itself never uses `sudo`. Memory
-only for now: the morning brief schedule isn't available on Linux yet, and Google sign-in on a
-server hasn't been tried.
+as a background service, reached through T3 Connect (T3's own remote access); Claude Code and
+`~/brain` sit beside it. An admin (someone with `sudo` on the server) prepares it; the kit itself
+never uses `sudo`. Memory only for now: the morning brief schedule isn't available on Linux yet,
+and Google sign-in on a server hasn't been tried.
 
 ### What the admin prepares (once, with sudo)
 
@@ -85,8 +85,7 @@ server hasn't been tried.
 | A way to log in as them | put your SSH public key in `/home/alice/.ssh/authorized_keys` (owned by alice, mode 600) | You run the installer as them over SSH. |
 | Basic tools (usually there already) | `sudo apt-get install -y curl tar gzip python3` | T3's installer and the kit's downloads. The installer names anything missing. |
 | Lingering on for the person, only if the install says so | `sudo loginctl enable-linger alice` | T3's background service needs lingering to start at boot and keep running after logout. `t3 service install` turns it on by itself; if the server's policy refuses, the install's `t3:` line names this command. |
-| Tailscale up on the server, with the person allowed to manage Serve | install from tailscale.com/download/linux, `sudo tailscale up`, then `sudo tailscale set --operator=alice` | `t3 pair --tailscale` publishes T3 over Tailscale Serve HTTPS; a non-root user needs operator rights for that. The tailnet needs MagicDNS and HTTPS certificates turned on. |
-| The person's computer on the same tailnet | Tailscale on their laptop, signed in to your tailnet | The pairing link is a tailnet address. Use Tailscale access rules so only they (and you) reach this server. |
+| Outbound TCP and UDP port 7844 open | the provider's firewall rules | T3 Connect's tunnel (`cloudflared`) connects out to Cloudflare on 7844; nothing inbound is opened. If 7844 can't be opened, T3 also supports Tailscale instead (T3's remote-access docs). |
 
 ### The install (as the person, over SSH; about 10 minutes)
 
@@ -99,12 +98,13 @@ server hasn't been tried.
    the folder, choose the Claude subscription login. Claude prints a sign-in link: the person
    opens it on their computer, signs in with their own Claude account and reads you the code to
    paste back. Then `/exit`. (They can also do this step themselves later in T3 Code's terminal.)
-4. `t3 pair --tailscale --ttl 1h`: it prints an `https://<server>.<tailnet>.ts.net/` pairing link.
-   Send it to the person privately; it works once. They open it in their browser and T3 Code
-   remembers that browser.
-5. In T3 Code they open the brain project (if brain isn't listed, choose Add project and select
-   `~/brain`), start a Claude thread and type "set me up". From here
-   the session is the same as on a Mac (the table above), minus Time Machine and the brief.
+4. `t3 connect`, once, on the same call. It prints a sign-in link and code: the person opens it
+   on their computer and signs in with **their own** T3 account (never a shared one: everyone on
+   that account can reach the server). Say yes to the restart; it ends with "T3 Connect is
+   reachable", and the service brings the link back by itself after every reboot.
+5. The person signs in at app.t3.codes (or the T3 Code app) with that account, picks this server
+   and opens the brain project (if it isn't listed: Add project, `~/brain`). In a Claude thread
+   they type "set me up"; from here it's the Mac session above, minus Time Machine and the brief.
 
 ### Afterwards
 
@@ -113,8 +113,8 @@ server hasn't been tried.
   over SSH. Claude Code updates itself.
 - **Reports:** `brain report` writes the zip to `~/brain/reports/` on the server; fetch it with
   `scp alice@server:brain/reports/<file> .` rather than asking them to email it.
-- **New device for the person:** `t3 pair --tailscale --ttl 1h` again. Revoke old ones in T3's
-  Settings, Sharing & access, or `t3 auth session list` / `t3 auth session revoke <id>`.
+- **Devices:** a new one just signs in with their T3 account; revoke one in T3's Settings, Sharing
+  & access. If they can't reach the server, `t3 connect status` there names the failing part.
 - **Keys** (later add-ons such as Slack): the person runs `brain secret set slack` in T3 Code's
   terminal; there is no pop-up on a server.
 - **Not on Linux yet:** the daily schedule and its morning brief (`brain schedule` says so). The
