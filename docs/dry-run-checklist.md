@@ -306,8 +306,14 @@ the test macOS user.
 
 ## Linux server dry run
 
-Not run yet. On a fresh Ubuntu 24.04 server (a small cloud VM), as in the runbook's "On a Linux
-server", with a test user and your own Claude account. Write down what you saw.
+On a fresh Ubuntu 24.04 server (a small cloud VM), as in the runbook's "On a Linux server", with a
+test user. First run: 30 Nov 2026, Hetzner cx33, user with no sudo, T3 v0.1.13, Claude Code 2.1.326,
+Codex 0.172.0. Seen working: items 2, 3, 4, 5, 6 and the reboot half of 7. The person made a new T3
+account on the sign-in page; `t3 connect` asks "Apply changes and restart?" before it prints the
+link, and the code lasts 10 minutes. Codex: `codex login --device-auth` works once "Enable device
+code sign-in for Codex" is on in the account's ChatGPT security settings. Found and fixed on that
+run: the brain project wasn't added because T3 wasn't answering yet (now retried). Not yet seen:
+item 8 (Claude login) and the blocked-port half of 7.
 
 1. Admin preparation exactly as the runbook says; note anything it missed. (check on the dry run)
 2. The install line over SSH as the test user: real Claude Code and T3 downloads, then

@@ -16,9 +16,10 @@ files are tested on Linux with Python 3.9, the version a Mac has. Not yet tested
 the v0.3.0 task files, fresh downloads of Claude Code and T3 Code, the update notice and the
 add-ons.
 
-Linux servers (on the `linux-support` branch, not released): covered by the tests (Linux commands
-faked) and by an installer run in a throwaway home with the vendor downloads faked. Not yet run on
-a fresh Ubuntu server with the real Claude Code, T3 Code and T3 Connect.
+Linux servers (new in v0.4.0): run for real once, on a fresh Ubuntu 24.04 server on 30 Nov 2026
+(install as a non-admin user, T3 Code as a service, T3 Connect opened from a browser, Codex signed
+in, all back after a reboot). Not yet tried there: Claude sign-in. The Mac side of v0.4.0 (two
+stricter guard rules) is covered by the tests only.
 
 ## Install
 
