@@ -93,6 +93,5 @@ def check_key_files(ctx: Context) -> Optional[Check]:
         return None
     problem = secret_files.problem(Path(ctx.home))
     if problem:
-        return Check("saved keys", "warn", problem, f"or delete the file and save the key again "
-                     f"with `brain secret set <name>`")
+        return Check("saved keys", "warn", problem)
     return None

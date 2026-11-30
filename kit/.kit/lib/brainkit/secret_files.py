@@ -137,7 +137,11 @@ def problem(home: Optional[Path] = None) -> Optional[str]:
             return None
         for entry in os.listdir(str(directory)):
             info = os.lstat(str(directory / entry))
-            if stat.S_ISLNK(info.st_mode) or info.st_mode & LOOSE:
+            if stat.S_ISLNK(info.st_mode):  # chmod would change the link's target, not the link
+                return (f"the saved key {entry} is a link, which isn't allowed; remove it with "
+                        f"`brain secret delete {entry}`, then save the key again with "
+                        f"`brain secret set {entry}`")
+            if info.st_mode & LOOSE:
                 return f"the saved key {entry} can be read by other users; run `chmod 600 {DISPLAY}/{entry}`"
     except (FileSecretError, OSError) as exc:
         return str(exc)

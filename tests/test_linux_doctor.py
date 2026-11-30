@@ -131,6 +131,11 @@ def test_slack_and_the_claude_token_come_from_key_files(server, monkeypatch):
     os.chmod(str(server.home / ".config" / "brain-secrets" / "slack"), 0o644)
     found = server.by_name()
     assert found["saved keys"].status == "warn" and "chmod 600" in found["saved keys"].message
+    key = server.home / ".config" / "brain-secrets" / "slack"
+    key.unlink()
+    os.symlink(str(server.home / "elsewhere"), str(key))
+    message = server.by_name()["saved keys"].message
+    assert "is a link" in message and "brain secret delete slack" in message and "chmod" not in message
 
 
 def test_report_names_the_linux_system(ws, tmp_path, at, monkeypatch):

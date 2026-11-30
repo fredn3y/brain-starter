@@ -308,7 +308,7 @@ are skipped and `doctor_linux.py` adds: `system` (the `/etc/os-release` name), `
 (`curl`, `tar`; fail with the `sudo apt-get install -y …` line for an admin), `t3 server` (not
 installed = info; service not set up or lingering off = warn with the fix), `tailscale` (missing =
 info, not connected = warn) and `saved keys` (warn when a key file or the folder is readable by
-others; silent otherwise). `slack` reads the key files; `schedule` is info ("isn't available on
+others, or a key file is a link; silent otherwise). `slack` reads the key files; `schedule` is info ("isn't available on
 Linux servers yet"); fixes that need sudo say "ask whoever looks after this server to run …".
 The `claude login` fix points to "a terminal on the server (T3 Code's terminal, or SSH)".
 
