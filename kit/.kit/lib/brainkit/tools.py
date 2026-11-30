@@ -9,7 +9,8 @@ Install types:
   update feed (`feed`, see mac_apps.py), so nothing is pinned; `app_glob` names the app, and any
   installed app matching it counts as present (the app updates itself);
 - t3-server (Linux): T3 Code's installer script (like `script`), then T3's own background service
-  (`t3 service install`, a systemd user service; see t3_server.py). Nothing is pinned.
+  (`t3 service install`, a systemd user service; see t3_server.py), with the brain folder added
+  as a T3 project the first time. Nothing is pinned.
 - manual: print the instructions.
 A tool may carry a "linux" object whose `check` and `install` replace the tool's own on Linux
 (`load_tools` applies it, for the system it runs on unless told otherwise); the tool's own fields are the Mac's. The mac-app-*
@@ -22,7 +23,6 @@ Assets carry "sha256" and/or "sha512" (hex). A "TODO" url or hash is refused, ne
 from __future__ import annotations
 
 import fnmatch
-import getpass
 import hashlib
 import json
 import os
@@ -79,7 +79,7 @@ class ToolStatus:
 @dataclass
 class Outcome:
     name: str
-    status: str  # installed | present | manual | not-configured | needs-admin | unavailable | failed
+    status: str  # installed | present | manual | not-configured | unavailable | failed
     message: str = ""
 
     @property
@@ -395,9 +395,9 @@ def _install_mac_app_feed(tool: Dict[str, Any], runner: Runner, home: Path, arch
 
 
 def _install_t3_server(tool: Dict[str, Any], runner: Runner, home: Path, env: Dict[str, str],
-                       force: bool, user: str) -> Outcome:
+                       force: bool) -> Outcome:
     """The `t3` command (T3's installer script) when missing, then T3's background service.
-    An installed service is left alone: T3 updates itself."""
+    A healthy service is left alone (T3 updates itself); a stopped one is repaired."""
     name = tool["name"]
     status = tool_status(tool, runner, home)
     fresh = force or not status.installed
@@ -406,7 +406,9 @@ def _install_t3_server(tool: Dict[str, Any], runner: Runner, home: Path, env: Di
         status = tool_status(tool, runner, home)
         if not status.installed:
             return Outcome(name, "failed", "the installer finished, but `t3` doesn't run yet")
-    state, message = t3_server.ensure_service(runner, status.where, user, env)
+    from .paths import Workspace
+
+    state, message = t3_server.ensure_service(runner, status.where, env, Workspace.default().root)
     if state == "present" and not fresh:
         return Outcome(name, "present", status.version or "already installed")
     if state in ("present", "installed"):
@@ -416,7 +418,7 @@ def _install_t3_server(tool: Dict[str, Any], runner: Runner, home: Path, env: Di
 
 def install_tool(tool: Dict[str, Any], runner: Runner, home: Path, log, arch: Optional[str] = None,
                  force: bool = False, apps_dirs: Optional[Sequence[Path]] = None,
-                 platform: Optional[str] = None, user: Optional[str] = None) -> Outcome:
+                 platform: Optional[str] = None) -> Outcome:
     """Install one tool. `platform` (when given) refuses Mac app types on other systems."""
     name, install = tool["name"], tool.get("install") or {}
     kind = install.get("type")
@@ -437,8 +439,7 @@ def install_tool(tool: Dict[str, Any], runner: Runner, home: Path, log, arch: Op
                 raise NotConfigured(f"{name} has no install steps yet")
             return Outcome(name, "manual", text)
         if kind == "t3-server":
-            outcome = _install_t3_server(tool, runner, home, env, force,
-                                         user or env.get("USER") or _user())
+            outcome = _install_t3_server(tool, runner, home, env, force)
             if outcome.status == "failed":
                 log.warning("tool %s: %s", name, outcome.message)
             else:
@@ -467,13 +468,6 @@ def install_tool(tool: Dict[str, Any], runner: Runner, home: Path, log, arch: Op
     return Outcome(name, "installed", status.version)
 
 
-def _user() -> str:
-    try:
-        return getpass.getuser()
-    except Exception:
-        return ""
-
-
 def install_many(tools: List[Dict[str, Any]], runner: Runner, home: Path, log,
                  names: Optional[Sequence[str]] = None, force: bool = False,
                  apps_dirs: Optional[Sequence[Path]] = None,
@@ -491,7 +485,7 @@ def install_many(tools: List[Dict[str, Any]], runner: Runner, home: Path, log,
 
 def outcome_line(outcome: Outcome) -> str:
     labels = {"installed": "installed", "present": "already installed", "manual": "to do by hand",
-              "not-configured": "not ready yet", "needs-admin": "needs an admin",
+              "not-configured": "not ready yet",
               "unavailable": "not available on this system", "failed": "FAILED"}
     text = f"{outcome.name}: {labels.get(outcome.status, outcome.status)}"
     return f"{text} ({outcome.message})" if outcome.message else text

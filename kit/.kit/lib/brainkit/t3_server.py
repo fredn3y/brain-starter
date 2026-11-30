@@ -1,27 +1,29 @@
 """T3 Code on a Linux server: the `t3` command and T3's own background service.
 
 T3's official installer script puts the `t3` command in ~/.local/bin (it needs only sh, tar,
-sha256sum and curl; no Node). `t3 service install` then runs T3 as a systemd user service, which
-starts at boot and survives logout only when the user has lingering on. Turning lingering on
-needs an admin (`sudo loginctl enable-linger <user>`); the kit never runs sudo, so it checks and
-names the command instead. People reach the service from their browser over Tailscale
-(`t3 pair --tailscale`, see docs/runbook.md). T3 is never pinned or patched here: its installer
-takes the current stable release, and T3 offers its own updates afterwards.
+sha256sum and curl; no Node). `t3 service install` then runs T3 as a systemd user service; it
+turns lingering on itself (`loginctl enable-linger`, which systemd allows a user to do for
+themselves) and finds the user's systemd without a login session, so the kit never runs sudo or
+checks either. If T3 can't, its own message says what an admin should run. People reach the
+service from their browser over Tailscale (`t3 pair --tailscale`, see docs/runbook.md). T3 is
+never pinned or patched here: its installer takes the current stable release, and T3 offers its
+own updates afterwards.
 """
 
 from __future__ import annotations
 
 import json
-import os
+import re
 from pathlib import Path
-from typing import Any, Callable, Dict, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from .runner import Result, Runner
 
 CHECK_TIMEOUT = 30
 SERVICE_TIMEOUT = 600
-LINGER_FIX = "sudo loginctl enable-linger {user}"
 PAIR_COMMAND = "t3 pair --tailscale --ttl 1h"
+PROBLEM_TAG = re.compile(r"^\s*\[([a-z-]+)\]", re.M)  # `  [service-stopped] The service is …`
+NOT_A_FAULT = "restart-pending"  # a newer T3 waiting for its restart: T3 offers it itself
 
 
 def _first_line(result: Result) -> str:
@@ -29,10 +31,6 @@ def _first_line(result: Result) -> str:
         if line.strip():
             return line.strip()[:200]
     return ""
-
-
-def linger_fix(user: str) -> str:
-    return LINGER_FIX.format(user=user or "$(id -un)")
 
 
 def status(runner: Runner, t3: str, env: Optional[Mapping[str, str]] = None) -> Optional[Dict[str, Any]]:
@@ -49,56 +47,40 @@ def status(runner: Runner, t3: str, env: Optional[Mapping[str, str]] = None) -> 
     return service if isinstance(service, dict) else None
 
 
-def linger(runner: Runner, user: str) -> Optional[bool]:
-    """Is lingering on for `user`? None when systemd can't say (no loginctl, unknown user)."""
-    if not user:
-        return None
-    result = runner.run(["loginctl", "show-user", user, "--property=Linger", "--value"],
-                        timeout=CHECK_TIMEOUT)
+def problems(runner: Runner, t3: str, env: Optional[Mapping[str, str]] = None) -> Optional[List[str]]:
+    """What `t3 service status` says is wrong with an installed service (`service-stopped`,
+    `service-disabled`, `linger-disabled`, …), leaving out a pending restart; None if unreadable."""
+    result = runner.run([t3, "service", "status"], env=env, timeout=CHECK_TIMEOUT)
     if not result.ok:
         return None
-    value = result.stdout.strip().lower()
-    return True if value == "yes" else False if value == "no" else None
+    return [p for p in PROBLEM_TAG.findall(result.stdout or "") if p != NOT_A_FAULT]
 
 
-def service_env(env: Mapping[str, str], uid: Optional[int] = None,
-                is_dir: Callable[[str], bool] = os.path.isdir) -> Dict[str, str]:
-    """`systemctl --user` needs XDG_RUNTIME_DIR. A shell reached with `sudo -iu` or `su` lacks it,
-    though the user's systemd is running (lingering), so point it at /run/user/<uid>."""
-    out = dict(env)
-    if not out.get("XDG_RUNTIME_DIR"):
-        runtime = f"/run/user/{os.getuid() if uid is None else uid}"
-        if is_dir(runtime):
-            out["XDG_RUNTIME_DIR"] = runtime
-    return out
-
-
-def ensure_service(runner: Runner, t3: str, user: str, env: Mapping[str, str],
-                   uid: Optional[int] = None) -> Tuple[str, str]:
-    """Make sure T3's background service is installed. Returns (status, message), status one of
-    present | installed | needs-admin | failed. Never runs sudo; an installed service is left
-    alone (T3 updates and restarts it itself)."""
-    env = service_env(env, uid)
+def ensure_service(runner: Runner, t3: str, env: Mapping[str, str], folder: Path) -> Tuple[str, str]:
+    """Make sure T3's background service is installed and running. Returns (status, message),
+    status one of present | installed | failed. A healthy service is left alone (T3 updates and
+    restarts it itself); a stopped or disabled one is repaired with `t3 service install`. When
+    the service is set up for the first time, `folder` is added as a T3 project."""
     current = status(runner, t3, env)
-    if current and current.get("installed") is True:
-        return "present", "T3 Code's background service is already set up"
     if current and current.get("supported") is False:
         return "failed", "T3 Code can't run as a background service on this server"
-    if linger(runner, user) is False:
-        return "needs-admin", (f"T3 Code is installed, but its background service needs an admin "
-                               f"first: `{linger_fix(user)}`, then run `brain tools install t3` again")
+    fresh = not (current and current.get("installed") is True)
+    if not fresh and not problems(runner, t3, env):  # healthy, or T3 couldn't say: leave it
+        return "present", "T3 Code's background service is already set up"
     result = runner.run([t3, "service", "install"], env=env, timeout=SERVICE_TIMEOUT)
     if not result.ok:
-        return "failed", f"`t3 service install` stopped with code {result.returncode}: {_first_line(result)}"
+        return "failed", f"`t3 service install` stopped: {_first_line(result)}"
     after = status(runner, t3, env)
     if after is not None and after.get("installed") is not True:
         return "failed", "`t3 service install` finished, but T3 says the service isn't installed"
+    if fresh:  # once, so the project is never added twice
+        add_project(runner, t3, folder, env)
     return "installed", "T3 Code's background service is set up"
 
 
 def add_project(runner: Runner, t3: str, folder: Path, env: Mapping[str, str]) -> bool:
     """Add the brain folder as a T3 project on the running service, so it is there when the user
-    first opens T3. Best effort: False if the server isn't up yet."""
+    first opens T3. Best effort: False if the server isn't up yet (they can add it in T3)."""
     result = runner.run([t3, "project", "add", str(folder), "--title", "brain"],
-                        env=service_env(env), timeout=CHECK_TIMEOUT)
+                        env=env, timeout=CHECK_TIMEOUT)
     return result.ok

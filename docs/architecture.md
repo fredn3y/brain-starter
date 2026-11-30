@@ -18,7 +18,7 @@ service (`t3_server.py`) instead of the desktop app; keys live in private files
 (`secret_files.py`) instead of the Keychain; `brain trash` uses the freedesktop.org trash; the
 PATH block goes in `~/.profile`; doctor adds server checks (`doctor_linux.py`). An admin runs the
 installer over SSH as the person (never root). The kit never runs `sudo`: what needs it
-(packages, lingering, Tailscale) is named with the exact command. The daily schedule
+(packages, Tailscale) is named with the exact command. The daily schedule
 (launchd) has no Linux version yet: `brain schedule` says so.
 
 A fresh install is memory only: T3 Code, Claude Code under it (T3 needs it and doesn't bundle
@@ -118,7 +118,7 @@ Module ownership:
 | `secrets.py` | `brain secret set|check|delete <name>`: Keychain via `security`, or Linux key files; `get/exists/store/delete` pick the store (see Secrets) |
 | `secret_files.py` | Linux key store: `~/.config/brain-secrets/<name>`, folder 0700, files 0600 |
 | `osinfo.py` | which system: `detect(runner)` (`uname -s`), `current()`, `/etc/os-release` name |
-| `t3_server.py` | Linux: T3's service status (`t3 status --json`), lingering (`loginctl`), `t3 service install`, `t3 project add` |
+| `t3_server.py` | Linux: T3's service status (`t3 status --json`, `t3 service status`), `t3 service install`, `t3 project add` |
 | `doctor.py` | `brain doctor [--json] [--quick]`: checks with ok/warn/fail/info + fix hint (see Doctor) |
 | `doctor_base.py` | `Check`, `Context` and helpers shared by the doctor modules |
 | `doctor_linux.py` | server-only checks (each returns nothing on a Mac) |
@@ -278,13 +278,15 @@ vendor scripts; `gws` uses upstream's `*-unknown-linux-gnu` builds at the same p
 `t3` is `t3-server`: `url` + `shell` like `script` (T3's own installer, `https://t3.codes/install.sh`,
 which puts `t3` in `~/.local/bin`, needs only sh, tar, sha256sum and curl, and takes T3's current
 stable release: nothing is pinned), then T3's background service. If `t3 status --json` says the
-service is installed, nothing more is done (T3 updates and restarts itself). Otherwise lingering
-is read (`loginctl show-user <user> --property=Linger --value`): `no` gives status `needs-admin`
-with `sudo loginctl enable-linger <user>` (the kit never runs it); `yes` or unknown runs
-`t3 service install` (with `XDG_RUNTIME_DIR=/run/user/<uid>` when the shell lacks it). After the
-tools, when T3 was just set up (`installed`, not `present`), `brain install` runs
-`t3 project add ~/brain --title brain` once (best effort). `needs-admin`
-doesn't stop the install; it prints "An admin needs to run the command named above".
+service is installed and `t3 service status` lists no `[problem]` (a `restart-pending` doesn't
+count), nothing more is done (T3 updates and restarts itself). Otherwise `t3 service install`
+runs: it installs, or repairs a stopped or disabled service, turns lingering on itself
+(`loginctl enable-linger --no-ask-password`, which systemd's default policy lets a user do for
+themselves) and sets `XDG_RUNTIME_DIR` when the shell lacks it. If it fails, the outcome shows
+the first line of T3's own message (for lingering it names the `sudo` command). When that run
+set the service up for the first time (it wasn't installed before), it then runs
+`t3 project add ~/brain --title brain` (best effort, so never twice), whether from `brain install`
+or `brain tools install t3`.
 
 `brain install` installs the standard set plus `--with` names (repeatable, comma or space
 separated; unknown names are skipped with a note). When a required tool still isn't there it
@@ -306,7 +308,8 @@ permissions stays `fail`; an unreadable `gws auth status` is `warn`.
 On Linux the Mac-only checks (`macos`, `command line tools`, `time machine`, `mdm`, `t3 app`)
 are skipped and `doctor_linux.py` adds: `system` (the `/etc/os-release` name), `server tools`
 (`curl`, `tar`; fail with the `sudo apt-get install -y …` line for an admin), `t3 server` (not
-installed = info; service not set up or lingering off = warn with the fix), `tailscale` (missing =
+installed = info; service not set up, or a problem in `t3 service status` such as
+`service-stopped`, `service-disabled` or `linger-disabled` = warn with `brain tools install t3`), `tailscale` (missing =
 info, not connected = warn) and `saved keys` (warn when a key file or the folder is readable by
 others, or a key file is a link; silent otherwise). `slack` reads the key files; `schedule` is info ("isn't available on
 Linux servers yet"); fixes that need sudo say "ask whoever looks after this server to run …".

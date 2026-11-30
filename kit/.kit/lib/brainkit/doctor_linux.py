@@ -6,7 +6,6 @@ The person never runs sudo; any fix that needs it says "ask your admin" with the
 
 from __future__ import annotations
 
-import getpass
 from pathlib import Path
 from typing import List, Optional
 
@@ -16,16 +15,6 @@ from .doctor_base import Check, Context, run_tool
 ADMIN = "ask whoever looks after this server to run `{command}`"
 BASICS = (("curl", "curl"), ("tar", "tar"))  # (command, Ubuntu package)
 TAILSCALE_GET = "ask whoever looks after this server to install Tailscale (https://tailscale.com/download/linux)"
-
-
-def _user(ctx: Context) -> str:
-    who = (ctx.env or {}).get("USER")
-    if who:
-        return who
-    try:
-        return getpass.getuser()
-    except Exception:
-        return ""
 
 
 def check_system(ctx: Context) -> Optional[Check]:
@@ -55,21 +44,16 @@ def check_t3_server(ctx: Context) -> List[Check]:
     if not version.ok:
         return [Check("t3 server", "info", "T3 Code (the chat window) isn't installed",
                       "run `brain tools install t3`")]
-    user = _user(ctx)
-    lingering = t3_server.linger(ctx.runner, user)
-    linger_fix = ADMIN.format(command=t3_server.linger_fix(user))
     service = t3_server.status(ctx.runner, exe, ctx.env)
-    if service is None:
-        return [Check("t3 server", "warn", "couldn't read T3 Code's status", "run `t3 service status`")]
-    if service.get("installed") is not True:
-        if lingering is False:
-            return [Check("t3 server", "warn", "T3 Code is installed, but its background service isn't "
-                          "set up (lingering is off)", linger_fix + ", then run `brain tools install t3`")]
+    if service is not None and service.get("installed") is not True:
         return [Check("t3 server", "warn", "T3 Code is installed, but its background service isn't set up",
                       "run `brain tools install t3`")]
-    if lingering is False:
-        return [Check("t3 server", "warn", "T3 Code stops when you log out of the server (lingering is off)",
-                      linger_fix)]
+    found = None if service is None else t3_server.problems(ctx.runner, exe, ctx.env)
+    if found is None:
+        return [Check("t3 server", "warn", "couldn't read T3 Code's status", "run `t3 service status`")]
+    if found:
+        return [Check("t3 server", "warn", f"T3 Code's background service isn't running properly "
+                      f"({', '.join(found)})", "run `brain tools install t3`")]
     return [Check("t3 server", "ok", "T3 Code runs as a background service"
                   + (f" ({version.stdout.strip()[:40]})" if version.stdout.strip() else ""))]
 

@@ -22,7 +22,7 @@ GB = 1024 ** 3
 USER = "alice"
 
 
-def server_runner(service=True, linger="yes", tailscale=True):
+def server_runner(service=True, problems=(), tailscale=True):
     fake = FakeRunner()
     fake.on("uname", "-m", result=Result(0, "x86_64\n"))
     fake.on("curl", "--version", result=Result(0, "curl 8.5.0\n"))
@@ -32,7 +32,8 @@ def server_runner(service=True, linger="yes", tailscale=True):
     fake.on("t3", "--version", result=Result(0, "t3 v0.1.14\n"))
     fake.on("t3", "status", "--json",
             result=Result(0, json.dumps({"service": {"supported": True, "installed": service}})))
-    fake.on("loginctl", "show-user", USER, result=Result(0, linger + "\n"))
+    status = "".join(f"  [{name}] ...\n" for name in problems)
+    fake.on("t3", "service", "status", result=Result(0, "T3 Code service\n  Status: installed\n" + status))
     if tailscale:
         fake.on("tailscale", "version", result=Result(0, "1.90.0\n"))
         fake.on("tailscale", "status", result=Result(0, "100.64.0.1 server alice@ linux -\n"))
@@ -95,16 +96,16 @@ def test_claude_login_fix_points_to_a_server_terminal(server):
 
 
 def test_t3_service_problems_name_the_fix(server):
-    server.runner = server_runner(service=False, linger="no")
-    check = server.by_name()["t3 server"]
-    assert check.status == "warn" and "lingering is off" in check.message
-    assert f"sudo loginctl enable-linger {USER}" in check.fix and "brain tools install t3" in check.fix
     server.runner = server_runner(service=False)
     check = server.by_name()["t3 server"]
     assert check.status == "warn" and check.fix == "run `brain tools install t3`"
-    server.runner = server_runner(linger="no")
-    check = server.by_name()["t3 server"]
-    assert check.status == "warn" and "log out" in check.message
+    for problems in (["service-stopped"], ["service-disabled", "service-stopped"], ["linger-disabled"]):
+        server.runner = server_runner(problems=problems)
+        check = server.by_name()["t3 server"]
+        assert check.status == "warn" and problems[0] in check.message
+        assert check.fix == "run `brain tools install t3`"
+    server.runner = server_runner(problems=["restart-pending"])  # T3 offers that itself
+    assert server.by_name()["t3 server"].status == "ok"
 
 
 def test_missing_t3_and_tailscale_are_information(server):

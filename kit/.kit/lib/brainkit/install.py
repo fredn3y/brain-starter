@@ -26,8 +26,7 @@ from . import snapshot as snapshot_mod
 from .apply import ApplyError, ApplyReport, apply_release
 from .paths import Workspace
 from .runner import Runner
-from .tools import (ToolError, default_names, install_many, load_tools, outcome_line,
-                    tool_status)
+from .tools import ToolError, default_names, install_many, load_tools, outcome_line
 from .update import BUSY, installed_version, workspace_lock
 
 EX_TEMPFAIL = 75  # "busy, try again later": install.sh shows a calm retry message
@@ -145,6 +144,7 @@ def next_steps_linux(where: str, user: str, codex: bool = False, t3_ready: bool 
         "     (it works once, within the hour). Their computer must be on the same tailnet.",
         f"  {step + 1}. They open the link, pick the brain project, start a Claude thread and type:",
         "     set me up",
+        f"     (If brain isn't listed in T3, choose Add project and select {where}.)",
     ]
     return "\n".join(lines)
 
@@ -246,28 +246,10 @@ def _install_tools(ws: Workspace, home: Path, runner: Runner, log, extra: Sequen
         say(f"  {outcome_line(outcome)}")
     ok = {o.name for o in outcomes if o.ok}
     missing = [t["name"] for t in tools if t.get("required") and t["name"] not in ok]
-    admin = [o for o in outcomes if o.status == "needs-admin"]
-    if admin:
-        say("An admin needs to run the command named above (the kit never uses sudo itself).")
-    if not missing and len(ok) + len(admin) < len(outcomes):
+    if not missing and len(ok) < len(outcomes):
         say("Something above didn't install. Send this window to your consultant; "
             "everything else still works.")
-    if osinfo.is_linux(platform) and any(o.name == "t3" and o.status == "installed" for o in outcomes):
-        _add_t3_project(ws, home, runner, tools, log)  # once, on a fresh set-up: never duplicated
     return missing, "codex" in names, {o.name: o.status for o in outcomes}
-
-
-def _add_t3_project(ws: Workspace, home: Path, runner: Runner, tools, log) -> None:
-    """Linux: put the brain folder in T3 Code's project list (best effort; the person can add it
-    in T3 too)."""
-    tool = next((t for t in tools if t["name"] == "t3"), None)
-    status = tool_status(tool, runner, home) if tool else None
-    if not status or not status.installed:
-        return
-    env = dict(os.environ)
-    env["HOME"] = str(home)
-    added = t3_server.add_project(runner, status.where, Path(os.path.abspath(str(ws.root))), env)
-    log.info("t3 project add: %s", "ok" if added else "not added")
 
 
 def run_install(release_dir, ws: Workspace, home: Path, runner: Runner, log,

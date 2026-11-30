@@ -9,7 +9,7 @@ import logging
 
 import pytest
 
-from brainkit import osinfo, t3_server
+from brainkit import osinfo
 from brainkit.install import EX_TOOLS, BLOCK_BEGIN, profile_paths, run_install
 from brainkit.paths import Workspace
 from brainkit.runner import FakeRunner, Result
@@ -97,17 +97,17 @@ def test_load_tools_rejects_bad_overrides(tmp_path):
 class FakeServer:
     """`t3` that appears once T3's installer has run, a service that appears once installed."""
 
-    def __init__(self, home, cli=False, service=False, linger="yes", service_ok=True, supported=True):
+    def __init__(self, home, cli=False, service=False, service_ok=True, supported=True, stopped=False):
         self.home, self.cli, self.service = home, cli, service
-        self.linger, self.service_ok, self.supported = linger, service_ok, supported
+        self.service_ok, self.supported, self.stopped = service_ok, supported, stopped
         self.t3 = str(home / ".local" / "bin" / "t3")
 
     def runner(self) -> FakeRunner:
         fake = FakeRunner()
         fake.on("bash", "-c", result=self._installer)
-        fake.on("loginctl", "show-user", USER, result=Result(0, self.linger + "\n"))
         fake.on(self.t3, "--version", result=self._version)
         fake.on(self.t3, "status", "--json", result=self._status)
+        fake.on(self.t3, "service", "status", result=self._service_status)
         fake.on(self.t3, "service", "install", result=self._service)
         fake.on(self.t3, "project", "add", result=Result(0))
         return fake
@@ -124,10 +124,18 @@ class FakeServer:
         return Result(0, json.dumps({"service": {"supported": self.supported, "installed": self.service},
                                      "lan": {"enabled": False}}))
 
+    def _service_status(self, argv):
+        lines = ["T3 Code service", "  Status: installed · t3@0.1.14", "  Unit: x", "  Logs: y",
+                 "  [restart-pending] A newer version is installed ..."]
+        if self.stopped:
+            lines.append("  [service-stopped] The service is not running. ...")
+        return Result(0, "\n".join(lines) + "\n")
+
     def _service(self, argv):
         if not self.service_ok:
-            return Result(1, "", "Failed to connect to bus")
-        self.service = True
+            return Result(1, "", "[linger-disabled] Lingering is disabled. Run `sudo loginctl enable-linger "
+                                 "\"$(id -un)\"` on this machine, then retry.\nmore detail")
+        self.service, self.stopped = True, False
         return Result(0)
 
 
@@ -135,7 +143,7 @@ def argvs(fake, *prefix):
     return [a for a in fake.argvs() if a[:len(prefix)] == list(prefix)]
 
 
-def test_fresh_server_installs_the_cli_then_the_service(home):
+def test_fresh_server_installs_the_cli_then_the_service_and_adds_the_project(home):
     server = FakeServer(home)
     fake = server.runner()
     outcome = install_tool(T3_TOOL, fake, home, LOG, platform="linux")
@@ -143,7 +151,10 @@ def test_fresh_server_installs_the_cli_then_the_service(home):
     script = argvs(fake, "bash", "-c")
     assert script == [["bash", "-c", "set -o pipefail; curl -fsSL https://t3.codes/install.sh | sh"]]
     assert argvs(fake, server.t3, "service", "install")
-    assert not any("sudo" in " ".join(a) for a in fake.argvs())
+    assert argvs(fake, server.t3, "project", "add") == [
+        [server.t3, "project", "add", str(home / "brain"), "--title", "brain"]]
+    # T3 turns lingering on itself: the kit never runs sudo or loginctl.
+    assert not any(a[0] in ("sudo", "loginctl") for a in fake.argvs())
 
 
 def test_installed_server_is_left_alone(home):
@@ -151,33 +162,36 @@ def test_installed_server_is_left_alone(home):
     write(home / ".local" / "bin" / "t3", "#!/bin/sh\n", 0o755)
     fake = server.runner()
     outcome = install_tool(T3_TOOL, fake, home, LOG, platform="linux")
-    assert outcome.status == "present"
+    assert outcome.status == "present"  # a pending restart is T3's to offer, not a fault
     assert not argvs(fake, "bash") and not argvs(fake, server.t3, "service", "install")
+    assert not argvs(fake, server.t3, "project", "add")
 
 
-def test_cli_present_but_no_service_installs_the_service(home):
+def test_stopped_service_is_repaired_without_adding_the_project_again(home):
+    server = FakeServer(home, cli=True, service=True, stopped=True)
+    write(home / ".local" / "bin" / "t3", "#!/bin/sh\n", 0o755)
+    fake = server.runner()
+    assert install_tool(T3_TOOL, fake, home, LOG, platform="linux").status == "installed"
+    assert argvs(fake, server.t3, "service", "install") and not argvs(fake, "bash")
+    assert not argvs(fake, server.t3, "project", "add")
+
+
+def test_cli_present_but_no_service_installs_the_service_and_adds_the_project(home):
+    """The second run after a failed service set-up (`brain tools install t3`)."""
     server = FakeServer(home, cli=True)
     write(home / ".local" / "bin" / "t3", "#!/bin/sh\n", 0o755)
     fake = server.runner()
     assert install_tool(T3_TOOL, fake, home, LOG, platform="linux").status == "installed"
     assert not argvs(fake, "bash") and argvs(fake, server.t3, "service", "install")
+    assert len(argvs(fake, server.t3, "project", "add")) == 1
 
 
-def test_no_lingering_names_the_admin_command_and_never_sudos(home):
-    server = FakeServer(home, linger="no")
-    fake = server.runner()
-    outcome = install_tool(T3_TOOL, fake, home, LOG, platform="linux")
-    assert outcome.status == "needs-admin" and not outcome.ok
-    assert f"sudo loginctl enable-linger {USER}" in outcome.message
-    assert "brain tools install t3" in outcome.message
-    assert not argvs(fake, server.t3, "service", "install")
-    assert all(a[0] != "sudo" for a in fake.argvs())
-
-
-def test_service_failures_are_reported(home):
+def test_service_failures_show_t3s_own_first_line(home):
     fake = FakeServer(home, service_ok=False).runner()
     outcome = install_tool(T3_TOOL, fake, home, LOG, platform="linux")
-    assert outcome.status == "failed" and "Failed to connect to bus" in outcome.message
+    assert outcome.status == "failed" and "sudo loginctl enable-linger" in outcome.message
+    assert "more detail" not in outcome.message
+    assert not argvs(fake, str(home / ".local" / "bin" / "t3"), "project", "add")
     fake = FakeServer(home, supported=False).runner()
     assert install_tool(T3_TOOL, fake, home, LOG, platform="linux").status == "failed"
 
@@ -189,21 +203,6 @@ def test_mac_app_types_are_refused_off_a_mac(home):
     fake = FakeRunner()
     outcome = install_tool(tool, fake, home, LOG, platform="linux")
     assert outcome.status == "unavailable" and fake.calls == []
-
-
-def test_service_env_points_systemctl_at_the_user_runtime_dir():
-    env = t3_server.service_env({"HOME": "/h"}, uid=1001, is_dir=lambda p: p == "/run/user/1001")
-    assert env["XDG_RUNTIME_DIR"] == "/run/user/1001"
-    kept = t3_server.service_env({"XDG_RUNTIME_DIR": "/x"}, uid=1001, is_dir=lambda p: True)
-    assert kept["XDG_RUNTIME_DIR"] == "/x"
-    assert "XDG_RUNTIME_DIR" not in t3_server.service_env({}, uid=1001, is_dir=lambda p: False)
-
-
-def test_linger_reading():
-    assert t3_server.linger(FakeRunner().on("loginctl", result=Result(0, "yes\n")), "a") is True
-    assert t3_server.linger(FakeRunner().on("loginctl", result=Result(0, "no\n")), "a") is False
-    assert t3_server.linger(FakeRunner().on("loginctl", result=Result(1)), "a") is None
-    assert t3_server.linger(FakeRunner(), "") is None
 
 
 # ---------------------------------------------------------------- brain install on Linux
@@ -238,6 +237,7 @@ def test_install_on_linux_without_tools(release, home):
     assert BLOCK_BEGIN in (home / ".profile").read_text()
     assert not (home / ".zprofile").exists()
     assert "t3 pair --tailscale" in text and "set me up" in text
+    assert "choose Add project and select ~/brain" in text
     assert "new Terminal window" not in text
     assert f"as {USER}" in text
 
@@ -263,15 +263,13 @@ def test_reinstall_on_linux_doesnt_add_the_project_again(release, home):
     assert not argvs(fake, server.t3, "project", "add")
 
 
-def test_install_on_linux_when_lingering_is_off(release, home):
-    server = FakeServer(home, linger="no")
+def test_install_on_linux_when_the_service_cant_be_set_up(release, home):
+    server = FakeServer(home, service_ok=False)
     fake = server.runner().on("claude", "--version", result=Result(0, "2.1.0 (Claude Code)\n"))
     ws, code, text = linux_install(release, home, fake)
     assert code == 0, text  # T3 is not required: the brain folder works, the admin fixes T3
-    assert "t3: needs an admin" in text and f"sudo loginctl enable-linger {USER}" in text
-    assert "An admin needs to run the command named above" in text
+    assert "t3: FAILED" in text and "sudo loginctl enable-linger" in text
     assert "Fix T3 Code first" in text
-    assert "consultant" not in text
     assert not argvs(fake, server.t3, "project", "add")
 
 
