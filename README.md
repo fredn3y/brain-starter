@@ -1,8 +1,9 @@
 # brain-starter
 
-Gives Claude a memory on your Mac. It installs the [T3 Code](https://github.com/pingdotgg/t3code)
-chat app, Claude Code (which T3 Code needs and doesn't bundle) and a `~/brain` folder where the
-assistant keeps who you are, your goals, the people you work with, how you write and your tasks.
+Gives Claude a memory on your Mac, or on a small Linux server of your own. It installs the
+[T3 Code](https://github.com/pingdotgg/t3code) chat app, Claude Code (which T3 Code needs and
+doesn't bundle) and a `~/brain` folder where the assistant keeps who you are, your goals, the
+people you work with, how you write and your tasks.
 Setup is a 30-minute chat: you type "set me up" and it interviews you.
 
 Each piece of work is one task file: the outcome, settled facts, who moves each open thread, and a
@@ -14,6 +15,11 @@ on a machine that already had Claude Code and T3 Code. It is unchanged in v0.3.0
 files are tested on Linux with Python 3.9, the version a Mac has. Not yet tested on a real Mac:
 the v0.3.0 task files, fresh downloads of Claude Code and T3 Code, the update notice and the
 add-ons.
+
+Linux servers (new in v0.4.0): run for real once, on a fresh Ubuntu 24.04 server on 30 Nov 2026
+(install as a non-admin user, T3 Code as a service, T3 Connect opened from a browser, Codex signed
+in, all back after a reboot). Not yet tried there: Claude sign-in. The Mac side of v0.4.0 (two
+stricter guard rules) is covered by the tests only.
 
 ## Install
 
@@ -29,10 +35,17 @@ Claude account and type `/exit`. Open T3 Code, add the `brain` folder, start a C
 type "set me up" (the `onboard` skill). The script for a helper running the session is in
 [docs/runbook.md](docs/runbook.md).
 
+On a Linux server (Ubuntu 22.04 or 24.04 LTS, x86_64 or arm64), an admin runs the same line over
+SSH, logged in as the person (never root). The installer and `brain doctor` name anything
+missing with the exact `sudo` command, and the kit never runs `sudo` itself. The admin then runs
+`t3 connect` once, and the person reaches T3 Code at app.t3.codes with their own T3 account (T3
+Connect). Steps: [docs/runbook.md](docs/runbook.md), "On a Linux server".
+
 ## What it installs
 
 - **Claude Code**, through Anthropic's native installer (stable channel).
-- **T3 Code**, the current release, checked against T3's own release feed.
+- **T3 Code**, the current release, checked against T3's own release feed. On Linux: T3's
+  command-line server from T3's own installer, run as T3's background service.
 - **`~/brain`**: the kit (rules, skills, the `brain` command) plus the user's starter files.
 - Only on request: **gws**, the Google Workspace CLI, at a pinned version checked against its
   SHA-256 (`brain google connect` fetches it, or `brain tools install gws`), and **Codex**
@@ -61,7 +74,8 @@ The user turns these on later by asking in a chat:
 - **T3 Code starts threads in Full access** by default, so only the deny rules, the hook and the
   Codex rules stand between the agent and the user's shell.
 - **Secrets** live in the macOS Keychain. The user types them into a private Mac dialog, never
-  into chat.
+  into chat. On Linux they live in private files (`~/.config/brain-secrets`, readable only by
+  the user, and by the server's admins), typed at a hidden terminal prompt.
 - **Once Google is connected:** Calendar and Drive are read-only scopes. There is no drafts-only
   Gmail scope, and `gmail.compose` can technically send, so Gmail sending rests on the pattern
   guards above.
@@ -91,7 +105,7 @@ Details and limits: [docs/security.md](docs/security.md).
 ## Development
 
 ```bash
-pytest                          # runs on Linux; macOS commands are faked through a Runner
+pytest                          # runs on Linux; macOS (and Linux) commands are faked through a Runner
 uv run --no-project --python 3.9 --with pytest python -m pytest   # the same tests on Python 3.9, the one a Mac has built in
 python3 tools/build_release.py  # dist/brain-starter-vX.Y.Z.tar.gz plus SHA256SUMS
 ```

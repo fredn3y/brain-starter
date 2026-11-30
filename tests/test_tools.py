@@ -70,7 +70,7 @@ def arm(fake: FakeRunner) -> FakeRunner:
 
 
 def test_repo_tools_json(repo):
-    tools_list = load_tools(repo / "kit" / ".kit" / "tools.json")
+    tools_list = load_tools(repo / "kit" / ".kit" / "tools.json", "darwin")
     entries = {t["name"]: t for t in tools_list}
     assert list(entries) == ["claude", "t3", "gws", "codex"]
     claude, t3, gws, codex = (entries[n] for n in ("claude", "t3", "gws", "codex"))

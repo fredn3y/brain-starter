@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
-from . import clock, kit_version
+from . import clock, kit_version, osinfo
 from . import config as config_mod
 from .config import Config
 from .paths import Workspace
@@ -96,6 +96,7 @@ def _summary(ws: Workspace, config: Config, runner: Runner, now: datetime, platf
         f"created: {local.strftime('%Y-%m-%d %H:%M')} ({config.timezone})",
         f"kit: {kit_version()}",
         f"macOS: {mac}",
+    ] + ([f"system: {osinfo.linux_name()}"] if platform.startswith("linux") else []) + [
         f"cpu: {_tool_version(runner, ['uname', '-m'], env)}",
         f"python: {sys.version.split()[0]} ({sys.executable})",
         f"claude: {_tool_version(runner, ['claude', '--version'], env)}",

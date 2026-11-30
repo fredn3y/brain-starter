@@ -199,10 +199,10 @@ def test_missing_command_line_tools(tmp_path, dist):
 
 
 def test_refuses_other_systems_and_old_macos(tmp_path, dist):
-    linux = make_mac(tmp_path / "a", os_name="Linux")
-    result = run_installer(linux, **local_release(dist))
-    assert result.returncode == 1 and "for a Mac" in result.stderr
-    assert not (linux["home"] / "brain").exists()
+    other = make_mac(tmp_path / "a", os_name="FreeBSD")
+    result = run_installer(other, **local_release(dist))
+    assert result.returncode == 1 and "for a Mac or a Linux server" in result.stderr
+    assert not (other["home"] / "brain").exists()
     old = make_mac(tmp_path / "b", macos="12.7.4")
     result = run_installer(old, **local_release(dist))
     assert result.returncode == 1 and "macOS 13" in result.stderr
@@ -210,10 +210,62 @@ def test_refuses_other_systems_and_old_macos(tmp_path, dist):
 
 
 def test_non_mac_allowed_with_override(tmp_path, dist):
-    linux = make_mac(tmp_path, os_name="Linux")
-    result = run_installer(linux, BRAIN_ALLOW_NON_MAC="1", **local_release(dist))
+    other = make_mac(tmp_path, os_name="FreeBSD")
+    result = run_installer(other, BRAIN_ALLOW_NON_MAC="1", **local_release(dist))
     assert result.returncode == 0, result.stdout + result.stderr
-    assert (linux["home"] / "brain" / ".kit" / "manifest.json").is_file()
+    assert (other["home"] / "brain" / ".kit" / "manifest.json").is_file()
+
+
+# ---------------------------------------------------------------- Linux servers
+
+
+def test_linux_server_install_then_rerun(dist, tmp_path):
+    linux = make_mac(tmp_path, os_name="Linux")
+    result = run_installer(linux, USER="alice", **local_release(dist))
+    assert result.returncode == 0, result.stdout + result.stderr
+    home = linux["home"]
+    assert (home / "brain" / ".kit" / "manifest.json").is_file()
+    profile = (home / ".profile").read_text()
+    assert profile.count("# >>> brain >>>") == 1 and "$HOME/brain/.kit/bin" in profile
+    assert not (home / ".zprofile").exists()
+    assert "run `t3 connect`" in result.stdout and "set me up" in result.stdout
+    assert "new Terminal window" not in result.stdout
+    assert "xcode-select" not in fake_log(linux) and "sudo" not in fake_log(linux)
+    again = run_installer(linux, USER="alice", **local_release(dist))
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert (home / ".profile").read_text() == profile
+
+
+def test_linux_refuses_root(tmp_path, dist):
+    linux = make_mac(tmp_path, os_name="Linux")
+    write(linux["bin"] / "id", '#!/bin/sh\necho 0\n', 0o755)
+    result = run_installer(linux, **local_release(dist))
+    assert result.returncode == 1 and "not as root" in result.stderr
+    assert not (linux["home"] / "brain").exists()
+
+
+def test_linux_names_what_an_admin_must_install(tmp_path, dist):
+    linux = make_mac(tmp_path, os_name="Linux")
+    (linux["bin"] / "curl").unlink()
+    only = tmp_path / "onlybin"  # the basics the script needs, without curl
+    only.mkdir()
+    for name in ("bash", "sh", "id", "mktemp", "tar", "gzip", "sha256sum", "awk", "basename", "cp",
+                 "grep", "rm", "mkdir", "cat", "sed", "python3", "env", "dirname", "readlink", "ls"):
+        found = shutil.which(name)
+        if found:
+            os.symlink(found, str(only / name))
+    result = run_installer(linux, PATH=f"{linux['bin']}:{only}", **local_release(dist))
+    assert result.returncode == 1
+    assert "missing: curl" in result.stderr and "sudo apt-get install -y curl" in result.stderr
+    assert not (linux["home"] / "brain").exists()
+
+
+def test_linux_refuses_unsupported_processors(tmp_path, dist):
+    linux = make_mac(tmp_path, os_name="Linux")
+    write(linux["bin"] / "uname", '#!/bin/sh\nif [ "$1" = "-m" ]; then echo riscv64; else echo Linux; fi\n',
+          0o755)
+    result = run_installer(linux, **local_release(dist))
+    assert result.returncode == 1 and "riscv64" in result.stderr
 
 
 def test_checksum_mismatch_installs_nothing(dist, mac, tmp_path):
@@ -254,3 +306,18 @@ def test_default_install_fetches_only_claude_and_t3(dist, mac):
     assert result.returncode == 1
     assert "gws" not in result.stdout and "codex" not in result.stdout.lower()
     assert "googleworkspace" not in fake_log(mac) and "chatgpt.com" not in fake_log(mac)
+
+
+def test_linux_tools_come_from_the_linux_sources(dist, tmp_path):
+    """No network: nothing installs, but each tool asks the right place, and nothing uses sudo."""
+    linux = make_mac(tmp_path, os_name="Linux")
+    release = local_release(dist)
+    del release["BRAIN_SKIP_TOOLS"]
+    result = run_installer(linux, PATH=f"{linux['bin']}:/usr/bin:/bin", BRAIN_EXTRA_TOOLS="gws",
+                           USER="alice", **release)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "claude: FAILED" in result.stdout and "t3: FAILED" in result.stdout
+    log = fake_log(linux)
+    assert "https://claude.ai/install.sh" in log and "https://t3.codes/install.sh" in log
+    assert "aarch64-unknown-linux-gnu" in log  # gws: the Linux build for this (arm64) server
+    assert "latest-mac.yml" not in log and "apple-darwin" not in log and "sudo" not in log

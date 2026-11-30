@@ -303,3 +303,41 @@ Needs a second machine that belongs to someone else, or a second account of your
 
 `brain schedule uninstall`, remove the Slack test app, delete the test Google client, and delete
 the test macOS user.
+
+## Linux server dry run
+
+On a fresh Ubuntu 24.04 server (a small cloud VM), as in the runbook's "On a Linux server", with a
+test user. First run: 30 Nov 2026, Hetzner cx33, user with no sudo, T3 v0.1.13, Claude Code 2.1.326,
+Codex 0.172.0. Seen working: items 2, 3, 4, 5, 6 and the reboot half of 7. The person made a new T3
+account on the sign-in page; `t3 connect` asks "Apply changes and restart?" before it prints the
+link, and the code lasts 10 minutes. Codex: `codex login --device-auth` works once "Enable device
+code sign-in for Codex" is on in the account's ChatGPT security settings. Found and fixed on that
+run: the brain project wasn't added because T3 wasn't answering yet (now retried). Not yet seen:
+item 8 (Claude login) and the blocked-port half of 7.
+
+1. Admin preparation exactly as the runbook says; note anything it missed. (check on the dry run)
+2. The install line over SSH as the test user: real Claude Code and T3 downloads, then
+   `t3: installed`, and `t3 status --json` shows the service installed. (check on the dry run)
+3. The same with lingering off first: `t3 service install` turns it on by itself
+   (`loginctl show-user <user> --property=Linger` says `yes` afterwards). (check on the dry run)
+4. Stop the service (`systemctl --user stop t3code`): `brain doctor` warns, and
+   `brain tools install t3` starts it again. (check on the dry run)
+5. After logging in again, `brain` is on the PATH, and T3's service finds `claude` and `brain`:
+   run `which brain claude` in T3 Code's own terminal, then start a thread and ask it to run
+   `brain doctor`. (check on the dry run: T3's service PATH)
+6. `t3 connect` over SSH: it installs `cloudflared` without asking and prints a sign-in URL and
+   code (note the wording); the person finishes it on their computer with their own T3 account
+   (how is a new one made?), and after the restart it says "T3 Connect is reachable". At
+   app.t3.codes with that account the server is listed, with the brain project. `brain doctor`
+   shows `t3 connect` as info before and ok after. (check on the dry run)
+7. After a reboot, and after `brain tools install t3` repairs a stopped service, T3 Connect is
+   back with nothing re-run. With outbound 7844 blocked, `t3 connect status` names it. (check on
+   the dry run)
+8. Claude login over SSH (URL on another computer, code pasted back), and again inside T3 Code's
+   terminal. `brain doctor` then shows no `fail`. (check on the dry run)
+9. In a T3 Claude thread: `cat ~/.config/brain-secrets/slack`, a Read of it, and a Grep over `~`
+   are all refused; `rm -rf` is refused and `brain trash` moves to `~/.local/share/Trash/files`.
+10. `brain secret set slack` in T3 Code's terminal hides the input and saves a 0600 file.
+11. "set me up" runs the interview.
+12. `brain update` from an older test build, and T3's own Update button. (check on the dry run)
+

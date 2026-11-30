@@ -175,10 +175,10 @@ def test_another_drive_is_refused_plainly(brain, home, monkeypatch):
     assert (brain.root / "big").is_dir()
 
 
-def test_refuses_off_a_mac_and_touches_nothing(brain, home):
+def test_refuses_other_systems_and_touches_nothing(brain, home):  # Linux: test_linux_trash.py
     (brain.root / "a.txt").write_text("a")
-    code, lines = run(["a.txt"], brain, home, platform="linux")
-    assert code == 2 and lines == ["`brain trash` only works on a Mac. Nothing was moved."]
+    code, lines = run(["a.txt"], brain, home, platform="freebsd13")
+    assert code == 2 and lines == ["`brain trash` only works on a Mac or Linux. Nothing was moved."]
     assert (brain.root / "a.txt").is_file()
 
 
@@ -189,9 +189,9 @@ def test_cli_wires_up_brain_trash(brain, home, monkeypatch, capsys):
     monkeypatch.chdir(brain.root)
     assert cli.main(["--workspace", str(brain.root), "trash", "a.txt"]) == 0
     assert capsys.readouterr().out == "Moved a.txt to the Trash.\n"
-    monkeypatch.setattr(trash, "_platform", lambda: "linux")
+    monkeypatch.setattr(trash, "_platform", lambda: "freebsd13")
     assert cli.main(["--workspace", str(brain.root), "trash", "x"]) == 2
-    assert "only works on a Mac" in capsys.readouterr().err
+    assert "only works on a Mac or Linux" in capsys.readouterr().err
 
 
 def test_messages_are_plain():

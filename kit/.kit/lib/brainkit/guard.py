@@ -3,7 +3,8 @@
 Deny rules match command text as written, so `/full/path/gws gmail +send` or `sh -c '…'`
 slip past them. This hook looks at the whole command string instead. It blocks:
 - sending email (gws send/reply/forward, raw Gmail send API calls) and posting to Slack;
-- reading stored secrets (Keychain password reads, credential files);
+- reading stored secrets (Keychain password reads, Linux key files in ~/.config/brain-secrets,
+  credential files), also through Grep, Edit and Write;
 - edits to kit-owned files (they are replaced on update; the user's changes belong in
   user-owned files);
 - destructive commands: recursive `rm`, `sudo`, `pkill`, `killall`, `git clean`,
@@ -43,12 +44,14 @@ SECRET_PATTERNS = [
     (re.compile(r"\.claude/\.credentials\.json"), "Claude credential files are off limits"),
     (re.compile(r"\.codex/auth\.json"), "Codex credential files are off limits"),
     (re.compile(r"Library/Keychains"), "the Keychain folder is off limits"),
+    (re.compile(r"brain-secrets"), "saved keys are off limits; use `brain secret check <name>`"),
 ]
+KEY_FOLDER = (".config", "brain-secrets")  # under the home folder (secret_files.py)
 
 SEND_REASON = "sending email is turned off in the brain"
 KEYCHAIN_REASON = "reading saved passwords is blocked; use `brain secret check <name>`"
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
-READ_TOOLS = {"Read"}
+READ_TOOLS = {"Read", "Grep"}
 HER_FILES_IN_KIT_AREA = {".kit/config.json"}
 
 FIX_HINT = ("Make a draft instead (`brain draft email …`) and let the user send it, or show the "
@@ -144,6 +147,25 @@ def check_read(path: str) -> Optional[str]:
     return None
 
 
+def check_search(path: str, cwd: Path, home: Optional[Path] = None) -> Optional[str]:
+    """Grep reads every file under its folder: also refuse a folder that holds the key folder
+    (the home folder, ~/.config, /) when there is one (on a Mac there never is)."""
+    found = check_read(path)
+    if found:
+        return found
+    try:
+        home_dir = Path(home) if home else Path.home()
+        target = Path(os.path.expanduser(path or "."))
+        target = (target if target.is_absolute() else Path(cwd) / target).resolve()
+        keys = home_dir.joinpath(*KEY_FOLDER).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if keys.is_dir() and (target == keys or target in keys.parents):
+        return ("Blocked by your brain's safety rules: that folder holds your saved keys; search "
+                "a folder inside it instead.")
+    return None
+
+
 def kit_files(project_dir: Path) -> Set[str]:
     try:
         data = json.loads((project_dir / ".kit" / "manifest.json").read_text(encoding="utf-8"))
@@ -171,11 +193,15 @@ def decide(payload: dict, project_dir: Path) -> Optional[str]:
     tool_input = payload.get("tool_input") or {}
     if tool == "Bash":
         return check_command(str(tool_input.get("command") or ""))
+    if tool == "Grep":
+        return check_search(str(tool_input.get("path") or ""), Path(payload.get("cwd") or project_dir))
     if tool in READ_TOOLS:
         return check_read(str(tool_input.get("file_path") or ""))
     if tool in EDIT_TOOLS:
         path = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
-        return check_edit(path, project_dir, kit_files(project_dir)) if path else None
+        if not path:
+            return None
+        return check_read(path) or check_edit(path, project_dir, kit_files(project_dir))
     return None
 
 

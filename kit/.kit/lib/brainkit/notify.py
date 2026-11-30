@@ -77,7 +77,8 @@ def register(subparsers) -> None:
 
 def run_test(args: argparse.Namespace) -> int:
     if _platform() != "darwin":
-        print("Notifications only work on a Mac.", file=sys.stderr)
+        print("Notifications only work on a Mac. On a server, the brain's news shows in the chat "
+              "and in briefs/ instead.", file=sys.stderr)
         return 2
     result = notify(_runner(), "Brain", "This is a test notification from your brain.", platform="darwin")
     if result is not None and not result.ok:

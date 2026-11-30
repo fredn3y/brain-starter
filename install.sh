@@ -1,19 +1,21 @@
 #!/bin/bash
-# Installs (or refreshes) the brain kit in ~/brain:
+# Installs (or refreshes) the brain kit in ~/brain, on a Mac or a Linux server (Ubuntu LTS):
 #
 #   curl -fsSL https://github.com/fredn3y/brain-starter/releases/latest/download/install.sh | bash
 #
+# On a server, an admin runs it over SSH logged in as the person who will use the brain (never
+# root). It never uses sudo: anything missing is named with the one command an admin runs.
 # Safe to run again: your own files are never overwritten.
 # It installs Claude Code, T3 Code and the brain folder. Google (gws), Codex, Slack and the daily
 # schedule are add-ons, turned on later by asking in a chat.
 # For the consultant: BRAIN_HOME, BRAIN_KIT_VERSION (e.g. v0.2.0), BRAIN_KIT_REPO,
 # BRAIN_KIT_TARBALL + BRAIN_KIT_SUMS (local path or URL), BRAIN_SKIP_TOOLS=1,
-# BRAIN_ALLOW_NON_MAC=1, BRAIN_PYTHON, and BRAIN_EXTRA_TOOLS to add tools in the same run
+# BRAIN_ALLOW_NON_MAC=1 (any other system), BRAIN_PYTHON, and BRAIN_EXTRA_TOOLS to add tools in the same run
 # (names from tools.json, comma or space separated), for the full setup:
 #
 #   curl -fsSL https://github.com/fredn3y/brain-starter/releases/latest/download/install.sh | BRAIN_EXTRA_TOOLS=gws,codex bash
 #
-# Written for macOS /bin/bash 3.2. It arrives through a pipe, so it never reads from stdin, and
+# Written for macOS /bin/bash 3.2 (and so runs on any Linux bash). It arrives through a pipe, so it never reads from stdin, and
 # everything runs from main() at the very end: a cut-off download runs nothing.
 
 set -u
@@ -56,18 +58,67 @@ sha256_of() {
   fi
 }
 
+check_system() {
+  local os
+  os="$(uname -s 2>/dev/null || echo unknown)"
+  case "$os" in
+    Darwin) check_mac ;;
+    Linux) check_linux ;;
+    *)
+      if [ "$(id -u)" = "0" ]; then
+        fail "please run the install line without sudo."
+      fi
+      if [ "${BRAIN_ALLOW_NON_MAC:-0}" = "1" ]; then
+        say "Not a Mac ($os); carrying on because BRAIN_ALLOW_NON_MAC=1."
+        return 0
+      fi
+      fail "this installer is for a Mac or a Linux server (this computer says: $os)."
+      ;;
+  esac
+}
+
+apt_package() {  # the Ubuntu package that provides a command
+  case "$1" in
+    sha256sum) echo coreutils ;;
+    *) echo "$1" ;;
+  esac
+}
+
+check_linux() {
+  local arch missing packages tool old
+  if [ "$(id -u)" = "0" ]; then
+    fail "please run the install line as the person who will use the brain, not as root (for example: ssh them@this-server, then paste the line)."
+  fi
+  arch="$(uname -m 2>/dev/null || echo unknown)"
+  case "$arch" in
+    x86_64|amd64|aarch64|arm64) ;;
+    *) fail "this server's processor ($arch) isn't supported; it needs x86_64 or arm64." ;;
+  esac
+  missing=""
+  packages=""
+  for tool in curl tar gzip sha256sum; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+      missing="$missing $tool"
+      packages="$packages $(apt_package "$tool")"
+    fi
+  done
+  if ! find_python; then
+    old="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' </dev/null 2>/dev/null || true)"
+    if [ -n "$old" ]; then
+      fail "Python 3.9 or newer is needed; this server has Python $old. Use Ubuntu 22.04 LTS or newer."
+    fi
+    missing="$missing python3"
+    packages="$packages python3"
+  fi
+  if [ -n "$missing" ]; then
+    fail "this server is missing:$missing. An admin can add it with: sudo apt-get install -y$packages"
+  fi
+}
+
 check_mac() {
-  local os version major
+  local version major
   if [ "$(id -u)" = "0" ]; then
     fail "please run the install line without sudo."
-  fi
-  os="$(uname -s 2>/dev/null || echo unknown)"
-  if [ "$os" != "Darwin" ]; then
-    if [ "${BRAIN_ALLOW_NON_MAC:-0}" = "1" ]; then
-      say "Not a Mac ($os); carrying on because BRAIN_ALLOW_NON_MAC=1."
-      return 0
-    fi
-    fail "this installer is for a Mac (this computer says: $os)."
   fi
   version="$(sw_vers -productVersion 2>/dev/null || true)"
   major="${version%%.*}"
@@ -191,7 +242,7 @@ run_brain_install() {
 
 main() {
   say "Installing your brain kit."
-  check_mac
+  check_system
   find_python || fail "Python 3.9 or newer is needed (it comes with Apple's Command Line Tools)."
   BRAIN_TMP="$(mktemp -d "${TMPDIR:-/tmp}/brain-install.XXXXXX")" ||
     fail "couldn't make a temporary folder."

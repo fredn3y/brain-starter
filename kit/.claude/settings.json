@@ -16,6 +16,8 @@
       "Read(~/.claude/.credentials.json)",
       "Read(~/.codex/auth.json)",
       "Read(~/Library/Keychains/**)",
+      "Read(~/.config/brain-secrets/**)",
+      "Edit(~/.config/brain-secrets/**)",
       "Bash(gws * send *)",
       "Bash(gws * send)",
       "Bash(security * find-generic-password *)",
@@ -96,7 +98,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit",
+        "matcher": "Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",

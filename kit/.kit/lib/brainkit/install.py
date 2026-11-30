@@ -3,10 +3,12 @@
 Safe to re-run: it is an apply in install mode, so the user's files are never touched and edited
 kit files get a `<file>.new` beside them. Over an existing brain it behaves like an update: it
 takes the run lock, snapshots first and restores the snapshot if the apply fails. It also links
-~/.local/bin/brain, adds one PATH block to ~/.zprofile, and installs the standard tools (the
-`default` ones in tools.json: Claude Code and T3 Code), plus any add-ons named with --with. The
-brain folder is always left in place; if a required tool (Claude Code) didn't install, it says so
-and exits EX_TOOLS (install.sh shows a calm "paste the line again" message).
+~/.local/bin/brain, adds one PATH block to the login profile (~/.zprofile on a Mac, ~/.profile
+on Linux), and installs the standard tools (the `default` ones in tools.json: Claude Code and T3
+Code), plus any add-ons named with --with. On Linux, T3 Code is T3's command-line server run as
+a background service, and the brain folder is added to it as a project. The brain folder is
+always left in place; if a required tool (Claude Code) didn't install, it says so and exits
+EX_TOOLS (install.sh shows a calm "paste the line again" message).
 """
 
 from __future__ import annotations
@@ -16,9 +18,10 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from . import manifest as manifest_mod
+from . import osinfo
 from . import snapshot as snapshot_mod
 from .apply import ApplyError, ApplyReport, apply_release
 from .paths import Workspace
@@ -63,9 +66,27 @@ def path_block(ws: Workspace, home: Path) -> str:
     return f'{BLOCK_BEGIN}\nexport PATH="{kit_bin}:$HOME/.local/bin:$PATH"\n{BLOCK_END}\n'
 
 
-def ensure_path_block(ws: Workspace, home: Path) -> Path:
-    """Add (or refresh) the one brain block in ~/.zprofile; nothing else in the file changes."""
-    profile = Path(home) / ".zprofile"
+def profile_paths(home: Path, platform: str = osinfo.MAC) -> List[Path]:
+    """The login profiles that get the PATH block. A Mac: ~/.zprofile (zsh). Linux: ~/.profile,
+    which sh and bash login shells read (Ubuntu's default), plus ~/.bash_profile or
+    ~/.bash_login when present, since bash then skips ~/.profile."""
+    home = Path(home)
+    if not osinfo.is_linux(platform):
+        return [home / ".zprofile"]
+    return [home / ".profile"] + [home / name for name in (".bash_profile", ".bash_login")
+                                  if (home / name).exists()]
+
+
+def ensure_path_block(ws: Workspace, home: Path, platform: str = osinfo.MAC) -> List[Path]:
+    """Add (or refresh) the one brain block in each login profile; nothing else changes."""
+    return [_ensure_block(ws, home, profile) for profile in profile_paths(home, platform)]
+
+
+def profile_label(platform: str) -> str:
+    return "~/.profile" if osinfo.is_linux(platform) else "~/.zprofile"
+
+
+def _ensure_block(ws: Workspace, home: Path, profile: Path) -> Path:
     target = Path(os.path.realpath(str(profile))) if profile.is_symlink() else profile
     try:
         text = target.read_text(encoding="utf-8")
@@ -100,6 +121,34 @@ def link_cli(ws: Workspace, home: Path) -> Optional[str]:
     os.symlink(target, str(staging))
     os.replace(str(staging), str(link))
     return None
+
+
+def next_steps_linux(where: str, user: str, codex: bool = False, t3_ready: bool = True) -> str:
+    """For the admin who ran the installer on the person's server (over SSH, as that person)."""
+    lines = [
+        "",
+        f"Next steps, on this server as {user or 'this user'} (log in again first, so the new PATH applies):",
+        f"  1. Run `cd {where} && claude`, say yes when it asks whether to trust the folder, and log in",
+        "     with the person's Claude account: they open the link it shows on their own computer and",
+        "     send you the code to paste back. Then type /exit.",
+    ]
+    step = 2
+    if codex:
+        lines += [f"  {step}. Optional, if they also use Codex: run `codex login --device-auth` (they first",
+                  "     turn on device code login in their ChatGPT security settings)."]
+        step += 1
+    if not t3_ready:
+        lines.append(f"  {step}. Fix T3 Code first (see above), then run `brain tools install t3`.")
+        step += 1
+    lines += [
+        f"  {step}. Let them in: run `t3 connect` (once). It shows a sign-in link and code: they open it",
+        "     on their own computer and sign in with their own T3 account. Say yes to the restart.",
+        f"  {step + 1}. They sign in with that account at app.t3.codes (or the T3 Code app), pick this",
+        "     server, open the brain project, start a Claude thread and type:",
+        "     set me up",
+        f"     (If brain isn't listed in T3, choose Add project and select {where}.)",
+    ]
+    return "\n".join(lines)
 
 
 def next_steps(where: str, codex: bool = False) -> str:
@@ -177,14 +226,15 @@ LABELS = {"claude": "Claude Code", "t3": "T3 Code", "gws": "the Google tool (gws
 
 
 def _install_tools(ws: Workspace, home: Path, runner: Runner, log, extra: Sequence[str], say,
-                   apps_dirs: Optional[Sequence[Path]]) -> Tuple[List[str], bool]:
+                   apps_dirs: Optional[Sequence[Path]],
+                   platform: str = osinfo.MAC) -> Tuple[List[str], bool, Dict[str, str]]:
     """Install the standard tools plus the named add-ons. Returns (the required tools that are
-    still missing, whether Codex was among the tools)."""
+    still missing, whether Codex was among the tools, each tool's outcome status)."""
     try:
-        tools = load_tools(ws.tools_file)
+        tools = load_tools(ws.tools_file, platform)
     except ToolError as exc:
         say(f"  Couldn't read the tools list: {exc}")
-        return ["claude"], False
+        return ["claude"], False, {}
     known = [t["name"] for t in tools]
     unknown = [name for name in extra if name not in known]
     if unknown:
@@ -192,7 +242,8 @@ def _install_tools(ws: Workspace, home: Path, runner: Runner, log, extra: Sequen
             f"(known: {', '.join(known)})")
     names = default_names(tools)
     names += [n for n in extra if n in known and n not in names]
-    outcomes = install_many(tools, runner, home, log, names=names, apps_dirs=apps_dirs)
+    outcomes = install_many(tools, runner, home, log, names=names, apps_dirs=apps_dirs,
+                            platform=platform)
     for outcome in outcomes:
         say(f"  {outcome_line(outcome)}")
     ok = {o.name for o in outcomes if o.ok}
@@ -200,19 +251,21 @@ def _install_tools(ws: Workspace, home: Path, runner: Runner, log, extra: Sequen
     if not missing and len(ok) < len(outcomes):
         say("Something above didn't install. Send this window to your consultant; "
             "everything else still works.")
-    return missing, "codex" in names
+    return missing, "codex" in names, {o.name: o.status for o in outcomes}
 
 
 def run_install(release_dir, ws: Workspace, home: Path, runner: Runner, log,
                 no_tools: bool = False, no_path: bool = False, out=None,
                 apps_dirs: Optional[Sequence[Path]] = None,
-                extra_tools: Optional[Sequence[str]] = None) -> int:
+                extra_tools: Optional[Sequence[str]] = None,
+                platform: Optional[str] = None) -> int:
     stream = out if out is not None else sys.stdout
 
     def say(message: str) -> None:
         print(message, file=stream)
 
     home = Path(home)
+    platform = platform or osinfo.detect(runner)
     where = display(ws.root, home)
     again = ws.manifest.exists()
     say(f"{'Refreshing' if again else 'Setting up'} your brain in {where} ...")
@@ -244,14 +297,15 @@ def run_install(release_dir, ws: Workspace, home: Path, runner: Runner, log,
         say(f"Note: {warning}.")
     if not no_path:
         try:
-            ensure_path_block(ws, home)
+            ensure_path_block(ws, home, platform)
         except OSError as exc:
-            say(f"Note: couldn't update ~/.zprofile ({exc}); add {ws.kit_bin} to your PATH.")
+            say(f"Note: couldn't update {profile_label(platform)} ({exc}); add {ws.kit_bin} to your PATH.")
     codex = False
+    states: Dict[str, str] = {}
     if not no_tools:
         say("Installing the tools the brain uses (this can take a few minutes) ...")
-        missing, codex = _install_tools(ws, home, runner, log, split_names(extra_tools), say,
-                                        apps_dirs)
+        missing, codex, states = _install_tools(ws, home, runner, log, split_names(extra_tools),
+                                                say, apps_dirs, platform)
         if missing:
             say("")
             say(" and ".join(LABELS.get(n, n) for n in missing)
@@ -260,7 +314,12 @@ def run_install(release_dir, ws: Workspace, home: Path, runner: Runner, log,
             say("it keeps your files and picks up where it stopped.")
             return EX_TOOLS
     say(f"Your brain is ready in {where}.")
-    say(next_steps(where, codex=codex))
+    if osinfo.is_linux(platform):
+        user = os.environ.get("USER") or ""
+        say(next_steps_linux(where, user, codex=codex,
+                             t3_ready=no_tools or states.get("t3") in ("installed", "present")))
+    else:
+        say(next_steps(where, codex=codex))
     return 0
 
 
@@ -274,7 +333,8 @@ def register(subparsers) -> None:
     parser.add_argument("--no-tools", action="store_true", help="skip installing outside tools")
     parser.add_argument("--with", dest="extra_tools", action="append", default=[], metavar="TOOLS",
                         help="also install these add-ons, e.g. --with gws,codex (repeatable)")
-    parser.add_argument("--no-path", action="store_true", help="leave ~/.zprofile alone")
+    parser.add_argument("--no-path", action="store_true",
+                        help="leave the login profile (~/.zprofile or ~/.profile) alone")
     parser.set_defaults(func=run)
 
 

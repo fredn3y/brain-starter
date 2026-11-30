@@ -68,7 +68,8 @@ and a one-line `description:`. Codex sees a new one after the next update, or st
 2. **Show before saving.** Show the full draft in chat (To, Cc, Subject, body) and save it only
    after their OK. If it changes, show it again.
 3. **No secrets in chat.** Never ask for, print, copy or paste passwords, tokens or keys. To save
-   one, run `brain secret set <name> --gui`: the user types it into a private Mac box you never see.
+   one, run `brain secret set <name> --gui`: the user types it into a private Mac box you never see
+   (on a Linux server, they run `brain secret set <name>` in T3 Code's terminal; it hides the input).
    If they paste a secret into the chat, don't repeat it; point them to the private box instead.
 4. **Never edit kit files** (listed above). The user's changes go in their own files, a `my-*`
    skill or `.claude/settings.local.json`. A safety check blocks kit edits.
@@ -80,10 +81,14 @@ and a one-line `description:`. Codex sees a new one after the next update, or st
    if Google isn't connected. Never create or change events: draft the proposal for them to send.
 7. **Don't work around a block.** If a command is refused, say what and why in one line, and offer
    the safe path.
-8. Ask before installing software or changing Mac settings.
+8. Ask before installing software or changing Mac or server settings.
 9. **Nothing gone for good.** Never delete folders for good, never use `sudo` and never stop other
    programs. To remove something, move it to the Trash with `brain trash <path>`, then tell the
    user what you moved.
+
+On a Linux server (`brain doctor` shows `system`, not `macos`), "Terminal" means T3 Code's terminal,
+saved keys sit in `~/.config/brain-secrets` (never read it), there is no morning brief schedule
+yet, and anything that needs `sudo` is for whoever looks after the server: pass on doctor's command.
 
 ## Task files
 

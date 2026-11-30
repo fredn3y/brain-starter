@@ -1,4 +1,8 @@
-"""`brain secret set|check|delete|list`: keys in the macOS Keychain, through `security`.
+"""`brain secret set|check|delete|list`: keys in the macOS Keychain (through `security`), or on
+Linux in private files (secret_files.py: ~/.config/brain-secrets, folder 0700, files 0600).
+
+`get`, `exists`, `store` and `delete` pick the store for the platform (`platform` argument, else
+this computer's), so callers never care which one holds the key.
 
 Keychain generic passwords: service `brain.<name>`, account = the macOS user name. Values never
 appear in argv, output, logs or error messages. `store` sends the add command to `security -i`
@@ -21,6 +25,7 @@ import sys
 from pathlib import Path
 from typing import Callable, Optional
 
+from . import secret_files
 from .paths import Workspace
 from .runner import Runner
 
@@ -40,7 +45,26 @@ VALUE_RULE = "8 to 1024 characters: letters, digits and . _ : / + = - (no spaces
 
 
 class SecretError(RuntimeError):
-    """A Keychain operation failed. Messages never contain the value."""
+    """A Keychain or key-file operation failed. Messages never contain the value."""
+
+
+def uses_files(platform: Optional[str] = None) -> bool:
+    """Linux keeps keys in private files; a Mac in the Keychain."""
+    return (platform or _platform()).startswith("linux")
+
+
+def where(platform: Optional[str] = None) -> str:
+    """Where keys are kept, for messages."""
+    if uses_files(platform):
+        return f"in a private file only you can read ({secret_files.DISPLAY})"
+    return "in your Mac Keychain"
+
+
+def _files(call, *args, **kwargs):
+    try:
+        return call(*args, **kwargs)
+    except secret_files.FileSecretError as exc:
+        raise SecretError(str(exc)) from None
 
 
 def label(name: str) -> str:
@@ -74,8 +98,12 @@ def validate(name: str, value: str) -> str:
     return cleaned
 
 
-def get(runner: Runner, name: str, user: Optional[str] = None) -> Optional[str]:
+def get(runner: Runner, name: str, user: Optional[str] = None, platform: Optional[str] = None,
+        home: Optional[Path] = None) -> Optional[str]:
     """The stored value, or None when nothing is stored."""
+    if uses_files(platform):
+        _check_name(name)
+        return _files(secret_files.get, name, home)
     result = runner.run(["security", "find-generic-password", "-s", service(name), "-a", account(user), "-w"],
                         timeout=30)
     if result.returncode == NOT_FOUND:
@@ -85,8 +113,12 @@ def get(runner: Runner, name: str, user: Optional[str] = None) -> Optional[str]:
     return result.stdout.rstrip("\r\n") or None
 
 
-def exists(runner: Runner, name: str, user: Optional[str] = None) -> bool:
-    """Is something stored? Reads attributes only, never the value."""
+def exists(runner: Runner, name: str, user: Optional[str] = None, platform: Optional[str] = None,
+           home: Optional[Path] = None) -> bool:
+    """Is something stored? Never reads the value."""
+    if uses_files(platform):
+        _check_name(name)
+        return _files(secret_files.exists, name, home)
     result = runner.run(["security", "find-generic-password", "-s", service(name), "-a", account(user)],
                         timeout=30)
     if result.returncode == NOT_FOUND:
@@ -96,9 +128,15 @@ def exists(runner: Runner, name: str, user: Optional[str] = None) -> bool:
     return True
 
 
-def store(runner: Runner, name: str, value: str, user: Optional[str] = None) -> None:
+def store(runner: Runner, name: str, value: str, user: Optional[str] = None,
+          platform: Optional[str] = None, home: Optional[Path] = None) -> None:
     """Save (or replace) the value. Raises ValueError (bad value) or SecretError."""
     cleaned = validate(name, value)
+    if uses_files(platform):
+        _files(secret_files.store, name, cleaned, home)
+        if _files(secret_files.get, name, home) != cleaned:
+            raise SecretError(f"the {NAMES[name]} couldn't be read back after saving")
+        return
     command = f"add-generic-password -U -s '{service(name)}' -a '{account(user)}' -w '{cleaned}'\n"
     result = runner.run(["security", "-i"], input=command, timeout=30)
     if not result.ok:  # never echo security's output: it could include the command line
@@ -107,8 +145,12 @@ def store(runner: Runner, name: str, value: str, user: Optional[str] = None) -> 
         raise SecretError(f"the {NAMES[name]} couldn't be read back from the Keychain after saving")
 
 
-def delete(runner: Runner, name: str, user: Optional[str] = None) -> bool:
+def delete(runner: Runner, name: str, user: Optional[str] = None, platform: Optional[str] = None,
+           home: Optional[Path] = None) -> bool:
     """True when something was deleted, False when nothing was stored."""
+    if uses_files(platform):
+        _check_name(name)
+        return _files(secret_files.delete, name, home)
     result = runner.run(["security", "delete-generic-password", "-s", service(name), "-a", account(user)],
                         timeout=30)
     if result.returncode == NOT_FOUND:
@@ -178,12 +220,13 @@ def _log(args: argparse.Namespace, message: str) -> None:
 
 
 def register(subparsers) -> None:
-    parser = subparsers.add_parser("secret", help="save, check or delete a key in your Mac Keychain")
+    parser = subparsers.add_parser("secret", help="save, check or delete a key (Mac Keychain, or a "
+                                   "private file on Linux)")
     actions = parser.add_subparsers(dest="secret_action", metavar="<action>")
     names = list(NAMES)
     p_set = actions.add_parser("set", help="save a key (asks for it; never shown)")
     p_set.add_argument("name", choices=names)
-    p_set.add_argument("--gui", action="store_true", help="ask with a private Mac dialog")
+    p_set.add_argument("--gui", action="store_true", help="ask with a private Mac dialog (Mac only)")
     p_set.set_defaults(func=cmd_set)
     p_check = actions.add_parser("check", help="is this key saved?")
     p_check.add_argument("name", choices=names)
@@ -200,8 +243,13 @@ def _usage(parser: argparse.ArgumentParser) -> int:
     return 2
 
 
+SERVER_TERMINAL = ("There's no pop-up on a server. Run `brain secret set {name}` in a terminal "
+                   "(T3 Code's terminal, or SSH): it asks for the key without showing what you type.")
+
+
 def _needs_mac() -> bool:
-    if _platform() == "darwin":
+    """True (after saying why) on a system with no key store: anything but a Mac or Linux."""
+    if _platform() == "darwin" or uses_files():
         return False
     print("Keys are kept in the Mac Keychain, so this only works on a Mac.", file=sys.stderr)
     return True
@@ -209,6 +257,9 @@ def _needs_mac() -> bool:
 
 def cmd_set(args: argparse.Namespace) -> int:
     if _needs_mac():
+        return 2
+    if uses_files() and (args.gui or not _stdin_is_terminal()):
+        print(SERVER_TERMINAL.format(name=args.name), file=sys.stderr)
         return 2
     if not args.gui and not _stdin_is_terminal():
         print("Run this in Terminal, or add --gui to get a private pop-up instead.", file=sys.stderr)
@@ -225,7 +276,7 @@ def cmd_set(args: argparse.Namespace) -> int:
         _log(args, f"secret set {args.name}: failed")
         return 1
     _log(args, f"secret set {args.name}: saved")
-    print(f"Saved: {args.name} (in your Mac Keychain)")
+    print(f"Saved: {args.name} ({where()})")
     return 0
 
 

@@ -2,7 +2,8 @@
 
 - re-links every skill folder into `.agents/skills/` (so Codex sees a new `my-*` skill);
 - re-copies the kit's Codex safety rules into `~/.codex/rules/`;
-- makes sure the `brain` command and the PATH block in `~/.zprofile` are in place.
+- makes sure the `brain` command and the PATH block in the login profile are in place
+  (`~/.zprofile` on a Mac, `~/.profile` on Linux).
 """
 
 from __future__ import annotations
@@ -13,11 +14,14 @@ from typing import List, Optional
 from .paths import Workspace
 
 
-def run_repair(ws: Workspace, home: Optional[Path] = None) -> List[str]:
+def run_repair(ws: Workspace, home: Optional[Path] = None, platform: Optional[str] = None) -> List[str]:
     from .apply import rebuild_links, sync_codex_rules
-    from .install import ensure_path_block, link_cli
+    from . import osinfo
+    from .install import ensure_path_block, link_cli, profile_label
 
     home = Path(home) if home is not None else Path.home()
+    platform = platform or osinfo.current()
+    label = profile_label(platform)
     lines = []
     linked = rebuild_links(ws)
     lines.append(f"skills linked for Codex: {len(linked)}")
@@ -29,10 +33,10 @@ def run_repair(ws: Workspace, home: Optional[Path] = None) -> List[str]:
     except OSError as exc:
         lines.append(f"brain command: couldn't link ({exc})")
     try:
-        ensure_path_block(ws, home)
-        lines.append("PATH block in ~/.zprofile: ok")
+        ensure_path_block(ws, home, platform)
+        lines.append(f"PATH block in {label}: ok")
     except OSError as exc:
-        lines.append(f"PATH block in ~/.zprofile: couldn't write ({exc})")
+        lines.append(f"PATH block in {label}: couldn't write ({exc})")
     return lines
 
 
