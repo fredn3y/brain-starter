@@ -46,10 +46,10 @@ def is_linux(platform: str) -> bool:
     return platform == LINUX
 
 
-def linux_name(path: Path = OS_RELEASE) -> str:
+def linux_name(path: Optional[Path] = None) -> str:
     """'Ubuntu 24.04.1 LTS' from /etc/os-release, or 'Linux' when it can't be read."""
     try:
-        text = Path(path).read_text(encoding="utf-8", errors="replace")
+        text = Path(path or OS_RELEASE).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return "Linux"
     values = {}
@@ -65,5 +65,5 @@ def describe(platform: str, path: Optional[Path] = None) -> str:
     if is_mac(platform):
         return "macOS"
     if is_linux(platform):
-        return linux_name(path or OS_RELEASE)
+        return linux_name(path)
     return platform

@@ -6,6 +6,7 @@ plain hint, so a fresh memory-only brain passes; something set up that broke is 
 A check that crashes becomes a "warn", so doctor itself never crashes. `quick` skips
 network calls and the last-catch-up check (the health job runs doctor inside a catch-up).
 Commands run with the scheduled-run environment, so doctor sees what launchd jobs see.
+Server-only checks (Linux) live in doctor_linux.py and are skipped on a Mac.
 """
 
 from __future__ import annotations
@@ -16,20 +17,22 @@ import json
 import os
 import shutil
 import sys
-from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional
 
 from . import clock, kit_version
 from . import config as config_mod
 from . import secrets as keychain
 from .mac_apps import T3_APP_GLOB, find_app
 from .config import Config
+from .doctor_base import Check, Context, _first_line, _json_or_none, run_tool
+from .doctor_linux import (check_basics, check_key_files, check_system,  # noqa: F401 (CHECKS)
+                           check_t3_server, check_tailscale)
 from .launchagent import job_env
 from .paths import Workspace
 from .report import redact, redact_secrets
-from .runner import Result, Runner
+from .runner import Runner
 from .runs import RunsLedger
 from .schedule import fmt_age, sanitize, to_utc
 
@@ -58,65 +61,7 @@ REPORT_FIX = "run `brain report` and send the file to your consultant"
 disk_usage = shutil.disk_usage  # replaced in tests
 
 
-@dataclass
-class Check:
-    name: str
-    status: str  # ok | warn | fail | info
-    message: str
-    fix: str = ""
-
-    def to_dict(self) -> Dict[str, str]:
-        return asdict(self)
-
-
-@dataclass
-class Context:
-    ws: Workspace
-    config: Config
-    runner: Runner
-    quick: bool
-    platform: str
-    env: Optional[Dict[str, str]]
-    now: datetime
-    home: str
-    settings_problems: List[str] = field(default_factory=list)
-    cache: Dict[str, Any] = field(default_factory=dict)
-
-    @property
-    def mac(self) -> bool:
-        return self.platform == "darwin"
-
-    def run(self, argv: Sequence[str], timeout: float = 30) -> Result:
-        return self.runner.run(list(argv), env=self.env, timeout=timeout)
-
-    def expand(self, path: str) -> Path:
-        return Path(self.home + path[1:]) if path.startswith("~") else Path(path)
-
-    def show(self, path: Any) -> str:
-        """A path for messages: '~/brain' rather than the full home folder."""
-        text = str(path)
-        if text == self.home or text.startswith(self.home + "/"):
-            return "~" + text[len(self.home):]
-        return text
-
-    @property
-    def folder(self) -> str:
-        return self.show(os.path.abspath(str(self.ws.root)))
-
-
 # ---------------------------------------------------------------- helpers
-
-
-def _first_line(result: Result) -> str:
-    lines = (result.stdout or result.stderr or "").strip().splitlines()
-    return lines[0].strip()[:120] if lines else ""
-
-
-def _json_or_none(text: str) -> Any:
-    try:
-        return json.loads(text or "")
-    except ValueError:
-        return None
 
 
 def _field(obj: Any, key: str) -> Any:
@@ -136,21 +81,12 @@ def _optional_module(name: str) -> Any:
         return None
 
 
-def run_tool(ctx: Context, name: str, args: Sequence[str], timeout: float = 30) -> Tuple[Result, str]:
-    """Run `name args`; when `name` isn't on PATH, try ~/.local/bin/<name> (the native
-    installers put claude and codex there without adding it to PATH). Returns (result, exe)."""
-    result = ctx.run([name] + list(args), timeout)
-    if result.returncode == 127:
-        fallback = Path(ctx.home) / ".local" / "bin" / name
-        if fallback.exists():
-            return ctx.run([str(fallback)] + list(args), timeout), str(fallback)
-    return result, name
-
-
 # ---------------------------------------------------------------- system
 
 
-def check_macos(ctx: Context) -> Check:
+def check_macos(ctx: Context) -> Optional[Check]:
+    if ctx.linux:
+        return None  # the "system" check (doctor_linux.py) names the server instead
     if not ctx.mac:
         return Check("macos", "info", f"not a Mac ({ctx.platform}); Mac-only checks skipped")
     version = ctx.run(["sw_vers", "-productVersion"]).stdout.strip()
@@ -184,8 +120,9 @@ def check_python(ctx: Context) -> Check:
     version = ".".join(str(part) for part in sys.version_info[:3])
     if tuple(sys.version_info[:2]) >= MIN_PYTHON:
         return Check("python", "ok", f"Python {version}")
-    return Check("python", "fail", f"Python {version} is too old (needs 3.9 or newer)",
-                 "run `xcode-select --install`")
+    fix = ("ask whoever looks after this server for Ubuntu 22.04 LTS or newer" if ctx.linux
+           else "run `xcode-select --install`")
+    return Check("python", "fail", f"Python {version} is too old (needs 3.9 or newer)", fix)
 
 
 def check_kit(ctx: Context) -> Check:
@@ -276,7 +213,7 @@ def _engine_env(ctx: Context) -> Optional[Dict[str, str]]:
     env = dict(ctx.env) if ctx.env else None
     try:
         from . import secrets
-        token = secrets.get(ctx.runner, "claude-oauth-token")
+        token = secrets.get(ctx.runner, "claude-oauth-token", platform=ctx.platform, home=Path(ctx.home))
     except Exception:  # Keychain trouble shows up in its own check
         token = None
     if token:
@@ -333,10 +270,11 @@ def check_google(ctx: Context) -> Check:
 
 
 def check_slack(ctx: Context) -> Optional[Check]:
-    if not ctx.mac:
+    if not (ctx.mac or ctx.linux):
         return None
+    where = {"platform": ctx.platform, "home": Path(ctx.home)}
     try:
-        present = keychain.exists(ctx.runner, "slack")
+        present = keychain.exists(ctx.runner, "slack", **where)
     except keychain.SecretError as exc:
         return Check("slack", "warn", str(exc), REPORT_FIX)
     if not present:
@@ -345,7 +283,7 @@ def check_slack(ctx: Context) -> Optional[Check]:
     if slack_api is None or not hasattr(slack_api, "auth_test"):
         return Check("slack", "ok", "token saved")
     try:
-        token = keychain.get(ctx.runner, "slack") or ""
+        token = keychain.get(ctx.runner, "slack", **where) or ""
     except keychain.SecretError as exc:
         return Check("slack", "warn", str(exc), REPORT_FIX)
     try:
@@ -355,8 +293,9 @@ def check_slack(ctx: Context) -> Optional[Check]:
                      "check the internet connection, then run `brain doctor` again")
     if _field(answer, "ok") is False:
         error = _scrub(str(_field(answer, "error") or "rejected"), token)
+        save = "brain secret set slack` in a terminal" if ctx.linux else "brain secret set slack --gui`"
         return Check("slack", "warn", f"Slack rejected the saved token ({error})",
-                     "run `brain secret set slack --gui` with a new token")
+                     f"run `{save} with a new token")
     team, user = _field(answer, "team_id"), _field(answer, "user_id")
     return Check("slack", "ok", f"connected (team {team}, user {user})")
 
@@ -376,6 +315,9 @@ def _schedule(ctx: Context) -> Optional[Dict[str, Any]]:
 
 
 def check_schedule(ctx: Context) -> Optional[Check]:
+    if ctx.linux:
+        return Check("schedule", "info", "the daily schedule isn't available on Linux servers yet",
+                     "run `brain catchup` by hand for a brief")
     info = _schedule(ctx)
     if info is None:
         return None
@@ -456,12 +398,14 @@ def check_t3_app(ctx: Context) -> Optional[Check]:
 
 # (name, function name). Looked up at run time so tests can replace a check.
 CHECKS = [
-    ("macos", "check_macos"), ("cpu", "check_cpu"), ("command line tools", "check_command_line_tools"),
+    ("macos", "check_macos"), ("system", "check_system"), ("cpu", "check_cpu"),
+    ("command line tools", "check_command_line_tools"), ("server tools", "check_basics"),
     ("python", "check_python"), ("kit", "check_kit"), ("folders", "check_folders"),
     ("settings", "check_settings"), ("claude", "check_claude"), ("codex", "check_codex"),
     ("google", "check_google"), ("slack", "check_slack"), ("schedule", "check_schedule"),
     ("last catch-up", "check_last_catchup"), ("disk", "check_disk"), ("time machine", "check_time_machine"),
-    ("mdm", "check_mdm"), ("t3 app", "check_t3_app"),
+    ("mdm", "check_mdm"), ("t3 app", "check_t3_app"), ("t3 server", "check_t3_server"),
+    ("tailscale", "check_tailscale"), ("saved keys", "check_key_files"),
 ]
 
 

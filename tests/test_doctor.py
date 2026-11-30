@@ -122,8 +122,8 @@ def test_healthy_mac_has_no_problems(mac):
     assert all(c.status in doctor.STATUSES for c in checks)
 
 
-def test_not_a_mac_skips_mac_only_checks(mac):
-    found = mac.by_name(platform="linux")
+def test_not_a_mac_skips_mac_only_checks(mac):  # Linux servers: test_linux_doctor.py
+    found = mac.by_name(platform="freebsd13")
     assert found["macos"].status == "info" and "not a Mac" in found["macos"].message
     for name in ("command line tools", "slack", "schedule", "time machine", "mdm", "t3 app"):
         assert name not in found
