@@ -12,7 +12,7 @@ Install types:
   (`t3 service install`, a systemd user service; see t3_server.py). Nothing is pinned.
 - manual: print the instructions.
 A tool may carry a "linux" object whose `check` and `install` replace the tool's own on Linux
-(`load_tools(path, platform)` applies it); the tool's own fields are the Mac's. The mac-app-*
+(`load_tools` applies it, for the system it runs on unless told otherwise); the tool's own fields are the Mac's. The mac-app-*
 types are refused anywhere but a Mac.
 Assets carry "sha256" and/or "sha512" (hex). A "TODO" url or hash is refused, never guessed.
 `required`: setup isn't finished without it. `default` (absent = true): installed by a fresh
@@ -88,8 +88,8 @@ class Outcome:
 
 
 def load_tools(path, platform: Optional[str] = None) -> List[Dict[str, Any]]:
-    """The tools in `path`. With a platform, each tool as that system installs it (see
-    for_platform); without one, exactly as written."""
+    """The tools in `path`, each as `platform` installs it (see for_platform); by default the
+    system this runs on, so no caller can get another system's downloads by accident."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
@@ -110,9 +110,7 @@ def load_tools(path, platform: Optional[str] = None) -> List[Dict[str, Any]]:
                 raise ToolError(f"{path}: {tool['name']}: {key!r} may only hold {', '.join(OVERRIDABLE)}")
             if "install" in override and (override["install"] or {}).get("type") not in TYPES:
                 raise ToolError(f"{path}: {tool['name']} has an unknown {key} install type")
-    if platform is None:
-        return tools
-    return [for_platform(tool, platform) for tool in tools]
+    return [for_platform(tool, platform or osinfo.current()) for tool in tools]
 
 
 def for_platform(tool: Dict[str, Any], platform: str) -> Dict[str, Any]:
@@ -524,7 +522,7 @@ def _workspace(args):
 
 def _cmd_status(args) -> int:
     try:
-        rows = statuses(_workspace(args), Runner(), platform=osinfo.current())
+        rows = statuses(_workspace(args), Runner())
     except ToolError as exc:
         print(f"brain tools: {exc}")
         return 2

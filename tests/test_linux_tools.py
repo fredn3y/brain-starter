@@ -52,7 +52,7 @@ def test_osinfo_names_the_system(tmp_path):
 
 def test_repo_tools_json_on_linux_and_mac(repo):
     path = repo / "kit" / ".kit" / "tools.json"
-    raw = {t["name"]: t for t in load_tools(path)}
+    raw = {t["name"]: t for t in json.loads(path.read_text())["tools"]}
     mac = {t["name"]: t for t in load_tools(path, "darwin")}
     linux = {t["name"]: t for t in load_tools(path, "linux")}
     # The Mac sees exactly what it saw before Linux support: the tool minus the "linux" object.
@@ -74,6 +74,13 @@ def test_repo_tools_json_on_linux_and_mac(repo):
         assert gws["version"] in gws["assets"][arch]["url"]
         assert len(gws["assets"][arch]["sha256"]) == 64
     assert all("linux" not in t for t in linux.values())
+
+
+def test_load_tools_defaults_to_the_system_it_runs_on(repo, monkeypatch):
+    path = repo / "kit" / ".kit" / "tools.json"
+    for system in ("linux", "darwin"):
+        monkeypatch.setattr(osinfo, "current", lambda: system)
+        assert load_tools(path) == load_tools(path, system)
 
 
 def test_load_tools_rejects_bad_overrides(tmp_path):

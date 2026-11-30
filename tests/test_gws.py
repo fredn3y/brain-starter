@@ -418,6 +418,34 @@ def test_ensure_gws_installs_it_when_missing(ws, home, tmp_path):
     assert out == [] and net.downloads() == [url]  # already there: nothing fetched again
 
 
+def test_ensure_gws_on_linux_gets_the_linux_build(ws, home, tmp_path, monkeypatch):
+    import hashlib
+    import logging
+
+    from brainkit import osinfo
+    from release_helpers import FakeNet
+
+    binary = tmp_path / "fixtures" / "gws"
+    binary.parent.mkdir()
+    binary.write_bytes(b"#!/bin/sh\necho gws 0.22.5\n")
+    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+    mac_url, linux_url = "https://example.invalid/gws-mac.tar.gz", "https://example.invalid/gws-linux"
+    gws_tools(ws, mac_url, digest)
+    data = json.loads(ws.tools_file.read_text())
+    linux_install = dict(data["tools"][0]["install"],
+                         assets={"x86_64": {"url": linux_url, "sha256": digest}})
+    data["tools"][0]["linux"] = {"install": linux_install}
+    ws.tools_file.write_text(json.dumps(data))
+    monkeypatch.setattr(osinfo, "current", lambda: "linux")
+    dest = home / ".local" / "bin" / "gws"
+    fake = FakeRunner().on("uname", "-m", result=Result(0, "x86_64\n")).on(
+        str(dest), "--version", result=Result(0, "gws 0.22.5\n"))
+    net = FakeNet(fake)
+    net.files[linux_url] = binary
+    assert google_cli.ensure_gws(ws, fake, home, logging.getLogger("t"), out=[].append) is True
+    assert net.downloads() == [linux_url]
+
+
 def test_ensure_gws_failure_stops_connect_before_anything_changes(ws, home):
     import logging
 

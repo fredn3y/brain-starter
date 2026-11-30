@@ -270,8 +270,8 @@ reinstalls beside it). `brain doctor`'s `t3 app` check uses the same pattern
 integrity source for the desktop zips. A `TODO` url or hash is refused, never guessed.
 
 `load_tools(path, platform)` returns each tool as that system installs it (`for_platform`:
-the `linux` object's `check`/`install` in place of the tool's own, override objects dropped); the
-Mac gets exactly the tools it got before Linux support. `brain install` and `brain tools install`
+the `linux` object's `check`/`install` in place of the tool's own, override objects dropped;
+no platform = the system it runs on); the Mac gets exactly the tools it got before Linux support. `brain install` and `brain tools install`
 get the platform from `osinfo.detect` (`uname -s` through the Runner); the `mac-app-*` types are
 refused anywhere but a Mac (status `unavailable`). On Linux: `claude` and `codex` use the same
 vendor scripts; `gws` uses upstream's `*-unknown-linux-gnu` builds at the same pinned version;
