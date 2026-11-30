@@ -252,8 +252,8 @@ def _install_tools(ws: Workspace, home: Path, runner: Runner, log, extra: Sequen
     if not missing and len(ok) + len(admin) < len(outcomes):
         say("Something above didn't install. Send this window to your consultant; "
             "everything else still works.")
-    if osinfo.is_linux(platform) and "t3" in ok:
-        _add_t3_project(ws, home, runner, tools, log)
+    if osinfo.is_linux(platform) and any(o.name == "t3" and o.status == "installed" for o in outcomes):
+        _add_t3_project(ws, home, runner, tools, log)  # once, on a fresh set-up: never duplicated
     return missing, "codex" in names, {o.name: o.status for o in outcomes}
 
 

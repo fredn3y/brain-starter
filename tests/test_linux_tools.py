@@ -247,6 +247,15 @@ def test_install_on_linux_sets_up_t3_and_adds_the_brain_project(release, home):
     assert "Fix T3 Code first" not in text
 
 
+def test_reinstall_on_linux_doesnt_add_the_project_again(release, home):
+    server = FakeServer(home, cli=True, service=True)
+    write(home / ".local" / "bin" / "t3", "#!/bin/sh\n", 0o755)
+    fake = server.runner().on("claude", "--version", result=Result(0, "2.1.0 (Claude Code)\n"))
+    ws, code, text = linux_install(release, home, fake)
+    assert code == 0 and "t3: already installed" in text
+    assert not argvs(fake, server.t3, "project", "add")
+
+
 def test_install_on_linux_when_lingering_is_off(release, home):
     server = FakeServer(home, linger="no")
     fake = server.runner().on("claude", "--version", result=Result(0, "2.1.0 (Claude Code)\n"))

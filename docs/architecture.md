@@ -282,7 +282,8 @@ service is installed, nothing more is done (T3 updates and restarts itself). Oth
 is read (`loginctl show-user <user> --property=Linger --value`): `no` gives status `needs-admin`
 with `sudo loginctl enable-linger <user>` (the kit never runs it); `yes` or unknown runs
 `t3 service install` (with `XDG_RUNTIME_DIR=/run/user/<uid>` when the shell lacks it). After the
-tools, `brain install` runs `t3 project add ~/brain --title brain` (best effort). `needs-admin`
+tools, when T3 was just set up (`installed`, not `present`), `brain install` runs
+`t3 project add ~/brain --title brain` once (best effort). `needs-admin`
 doesn't stop the install; it prints "An admin needs to run the command named above".
 
 `brain install` installs the standard set plus `--with` names (repeatable, comma or space
