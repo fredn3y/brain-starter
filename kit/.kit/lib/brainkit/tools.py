@@ -8,7 +8,12 @@ Install types:
 - mac-app-feed: like mac-app-zip, but the download and its sha512 come from the app's own
   update feed (`feed`, see mac_apps.py), so nothing is pinned; `app_glob` names the app, and any
   installed app matching it counts as present (the app updates itself);
+- t3-server (Linux): T3 Code's installer script (like `script`), then T3's own background service
+  (`t3 service install`, a systemd user service; see t3_server.py). Nothing is pinned.
 - manual: print the instructions.
+A tool may carry a "linux" object whose `check` and `install` replace the tool's own on Linux
+(`load_tools(path, platform)` applies it); the tool's own fields are the Mac's. The mac-app-*
+types are refused anywhere but a Mac.
 Assets carry "sha256" and/or "sha512" (hex). A "TODO" url or hash is refused, never guessed.
 `required`: setup isn't finished without it. `default` (absent = true): installed by a fresh
 `brain install` and by `brain tools install` with no names; the rest are add-ons by name.
@@ -17,6 +22,7 @@ Assets carry "sha256" and/or "sha512" (hex). A "TODO" url or hash is refused, ne
 from __future__ import annotations
 
 import fnmatch
+import getpass
 import hashlib
 import json
 import os
@@ -30,16 +36,18 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from . import http
+from . import http, osinfo, t3_server
 from .mac_apps import (FeedError, app_version, apps_target, feed_asset, find_app,
                        remove_tree)
 from .runner import Runner
 from .safe_tar import UnsafeArchiveError, safe_extract, safe_unzip
 
 TODO = "TODO"
-TYPES = ("script", "archive-binary", "mac-app-zip", "mac-app-feed", "manual")
+TYPES = ("script", "archive-binary", "mac-app-zip", "mac-app-feed", "t3-server", "manual")
 APP_TYPES = ("mac-app-zip", "mac-app-feed")
 SHELLS = ("bash", "sh")
+PLATFORM_KEYS = {osinfo.LINUX: "linux"}  # per-platform overrides; the tool's own fields are the Mac's
+OVERRIDABLE = ("check", "install")
 HASH_LENGTHS = {"sha256": 64, "sha512": 128}
 ARCH_ALIASES = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64", "amd64": "x86_64"}
 TAR_SUFFIXES = (".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar.bz2", ".tar")
@@ -71,7 +79,7 @@ class ToolStatus:
 @dataclass
 class Outcome:
     name: str
-    status: str  # installed | present | manual | not-configured | failed
+    status: str  # installed | present | manual | not-configured | needs-admin | unavailable | failed
     message: str = ""
 
     @property
@@ -79,7 +87,9 @@ class Outcome:
         return self.status in ("installed", "present", "manual")
 
 
-def load_tools(path) -> List[Dict[str, Any]]:
+def load_tools(path, platform: Optional[str] = None) -> List[Dict[str, Any]]:
+    """The tools in `path`. With a platform, each tool as that system installs it (see
+    for_platform); without one, exactly as written."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
@@ -92,7 +102,27 @@ def load_tools(path) -> List[Dict[str, Any]]:
             raise ToolError(f"{path}: every tool needs a name")
         if (tool.get("install") or {}).get("type") not in TYPES:
             raise ToolError(f"{path}: {tool['name']} has an unknown install type")
-    return tools
+        for key in PLATFORM_KEYS.values():
+            override = tool.get(key)
+            if override is None:
+                continue
+            if not isinstance(override, dict) or set(override) - set(OVERRIDABLE):
+                raise ToolError(f"{path}: {tool['name']}: {key!r} may only hold {', '.join(OVERRIDABLE)}")
+            if "install" in override and (override["install"] or {}).get("type") not in TYPES:
+                raise ToolError(f"{path}: {tool['name']} has an unknown {key} install type")
+    if platform is None:
+        return tools
+    return [for_platform(tool, platform) for tool in tools]
+
+
+def for_platform(tool: Dict[str, Any], platform: str) -> Dict[str, Any]:
+    """The tool as `platform` installs it: its own fields, with that platform's override (if any)
+    in place of `check` and `install`. The override objects themselves are dropped."""
+    chosen = {key: value for key, value in tool.items() if key not in PLATFORM_KEYS.values()}
+    override = tool.get(PLATFORM_KEYS.get(platform, ""))
+    if isinstance(override, dict):
+        chosen.update({key: override[key] for key in OVERRIDABLE if key in override})
+    return chosen
 
 
 def tools_file(ws) -> Path:
@@ -183,10 +213,11 @@ def tool_status(tool: Dict[str, Any], runner: Runner, home: Path,
     return ToolStatus(name, required, False)
 
 
-def statuses(ws, runner: Runner, home: Optional[Path] = None) -> List[ToolStatus]:
+def statuses(ws, runner: Runner, home: Optional[Path] = None,
+             platform: Optional[str] = None) -> List[ToolStatus]:
     """For `brain doctor` and `brain tools status`."""
     home = Path(home) if home is not None else Path.home()
-    return [tool_status(t, runner, home) for t in load_tools(tools_file(ws))]
+    return [tool_status(t, runner, home) for t in load_tools(tools_file(ws), platform)]
 
 
 # --- install ------------------------------------------------------------------------------
@@ -365,12 +396,37 @@ def _install_mac_app_feed(tool: Dict[str, Any], runner: Runner, home: Path, arch
         shutil.rmtree(str(work), ignore_errors=True)
 
 
+def _install_t3_server(tool: Dict[str, Any], runner: Runner, home: Path, env: Dict[str, str],
+                       force: bool, user: str) -> Outcome:
+    """The `t3` command (T3's installer script) when missing, then T3's background service.
+    An installed service is left alone: T3 updates itself."""
+    name = tool["name"]
+    status = tool_status(tool, runner, home)
+    fresh = force or not status.installed
+    if fresh:
+        _install_script(tool, runner, env)
+        status = tool_status(tool, runner, home)
+        if not status.installed:
+            return Outcome(name, "failed", "the installer finished, but `t3` doesn't run yet")
+    state, message = t3_server.ensure_service(runner, status.where, user, env)
+    if state == "present" and not fresh:
+        return Outcome(name, "present", status.version or "already installed")
+    if state in ("present", "installed"):
+        return Outcome(name, "installed", status.version)
+    return Outcome(name, state, message)
+
+
 def install_tool(tool: Dict[str, Any], runner: Runner, home: Path, log, arch: Optional[str] = None,
-                 force: bool = False, apps_dirs: Optional[Sequence[Path]] = None) -> Outcome:
+                 force: bool = False, apps_dirs: Optional[Sequence[Path]] = None,
+                 platform: Optional[str] = None, user: Optional[str] = None) -> Outcome:
+    """Install one tool. `platform` (when given) refuses Mac app types on other systems."""
     name, install = tool["name"], tool.get("install") or {}
     kind = install.get("type")
     home = Path(home)
-    if not force:
+    if kind in APP_TYPES and platform is not None and not osinfo.is_mac(platform):
+        return Outcome(name, "unavailable", f"{name} is a Mac app; there is no version of it for "
+                       f"this system in the kit")
+    if not force and kind != "t3-server":
         status = tool_status(tool, runner, home, apps_dirs)
         if status.installed:
             return Outcome(name, "present", status.version or "already installed")
@@ -382,6 +438,14 @@ def install_tool(tool: Dict[str, Any], runner: Runner, home: Path, log, arch: Op
             if not text or text == TODO:
                 raise NotConfigured(f"{name} has no install steps yet")
             return Outcome(name, "manual", text)
+        if kind == "t3-server":
+            outcome = _install_t3_server(tool, runner, home, env, force,
+                                         user or env.get("USER") or _user())
+            if outcome.status in ("needs-admin", "failed"):
+                log.warning("tool %s: %s", name, outcome.message)
+            else:
+                log.info("tool %s: %s (%s)", name, outcome.status, outcome.message)
+            return outcome
         if kind == "script":
             _install_script(tool, runner, env)
         elif kind == "archive-binary":
@@ -405,9 +469,17 @@ def install_tool(tool: Dict[str, Any], runner: Runner, home: Path, log, arch: Op
     return Outcome(name, "installed", status.version)
 
 
+def _user() -> str:
+    try:
+        return getpass.getuser()
+    except Exception:
+        return ""
+
+
 def install_many(tools: List[Dict[str, Any]], runner: Runner, home: Path, log,
                  names: Optional[Sequence[str]] = None, force: bool = False,
-                 apps_dirs: Optional[Sequence[Path]] = None) -> List[Outcome]:
+                 apps_dirs: Optional[Sequence[Path]] = None,
+                 platform: Optional[str] = None) -> List[Outcome]:
     chosen = select(tools, names)
     arch = None
     outcomes = []
@@ -415,13 +487,14 @@ def install_many(tools: List[Dict[str, Any]], runner: Runner, home: Path, log,
         if arch is None and (tool.get("install") or {}).get("type") in ("archive-binary",) + APP_TYPES:
             arch = detect_arch(runner)
         outcomes.append(install_tool(tool, runner, home, log, arch=arch, force=force,
-                                     apps_dirs=apps_dirs))
+                                     apps_dirs=apps_dirs, platform=platform))
     return outcomes
 
 
 def outcome_line(outcome: Outcome) -> str:
     labels = {"installed": "installed", "present": "already installed", "manual": "to do by hand",
-              "not-configured": "not ready yet", "failed": "FAILED"}
+              "not-configured": "not ready yet", "needs-admin": "needs an admin",
+              "unavailable": "not available on this system", "failed": "FAILED"}
     text = f"{outcome.name}: {labels.get(outcome.status, outcome.status)}"
     return f"{text} ({outcome.message})" if outcome.message else text
 
@@ -451,7 +524,7 @@ def _workspace(args):
 
 def _cmd_status(args) -> int:
     try:
-        rows = statuses(_workspace(args), Runner())
+        rows = statuses(_workspace(args), Runner(), platform=osinfo.current())
     except ToolError as exc:
         print(f"brain tools: {exc}")
         return 2
@@ -469,10 +542,13 @@ def _cmd_install(args) -> int:
     from .log import get_logger
 
     ws = _workspace(args)
+    runner = Runner()
+    platform = osinfo.detect(runner)
     try:
-        tools = load_tools(tools_file(ws))
-        outcomes = install_many(tools, Runner(), Path.home(), get_logger(ws),
-                                names=args.names or default_names(tools), force=args.force)
+        tools = load_tools(tools_file(ws), platform)
+        outcomes = install_many(tools, runner, Path.home(), get_logger(ws),
+                                names=args.names or default_names(tools), force=args.force,
+                                platform=platform)
     except ToolError as exc:
         print(f"brain tools: {exc}")
         return 2

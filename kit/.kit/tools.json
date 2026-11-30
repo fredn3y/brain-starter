@@ -22,6 +22,14 @@
         "feed": "https://github.com/pingdotgg/t3code/releases/latest/download/latest-mac.yml",
         "zip_suffix": {"arm64": "-arm64.zip", "x86_64": "-x64.zip"},
         "app_glob": "T3 Code*.app"
+      },
+      "linux": {
+        "check": ["t3", "--version"],
+        "install": {
+          "type": "t3-server",
+          "url": "https://t3.codes/install.sh",
+          "shell": "sh"
+        }
       }
     },
     {
@@ -44,6 +52,24 @@
         },
         "binary": "gws",
         "dest": "~/.local/bin/gws"
+      },
+      "linux": {
+        "install": {
+          "type": "archive-binary",
+          "version": "0.22.5",
+          "assets": {
+            "arm64": {
+              "url": "https://github.com/googleworkspace/cli/releases/download/v0.22.5/google-workspace-cli-aarch64-unknown-linux-gnu.tar.gz",
+              "sha256": "94490295d9580e1e88574e715a0a162991747d12d62f8c7b8dcc8268b6c1cea0"
+            },
+            "x86_64": {
+              "url": "https://github.com/googleworkspace/cli/releases/download/v0.22.5/google-workspace-cli-x86_64-unknown-linux-gnu.tar.gz",
+              "sha256": "de78ecdbd2f1a84cca0063a7ecbc440240fc14b6ebccbb17f4646b792a8c5c1f"
+            }
+          },
+          "binary": "gws",
+          "dest": "~/.local/bin/gws"
+        }
       }
     },
     {

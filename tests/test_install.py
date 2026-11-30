@@ -61,6 +61,7 @@ def release(tmp_path):
 def install(release, ws, home, runner=None, **kwargs):
     out = io.StringIO()
     kwargs.setdefault("no_tools", True)
+    kwargs.setdefault("platform", "darwin")  # these tests are the Mac's; Linux ones pass "linux"
     code = run_install(release, ws, home, runner or FakeRunner(), LOG, out=out, **kwargs)
     return code, out.getvalue()
 
@@ -292,6 +293,7 @@ def test_install_makes_the_brain_folder_owner_only(tmp_path):
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     ws = Workspace(home / "brain")
-    code = run_install(rel, ws, home, FakeRunner(), logging.getLogger("t"), no_tools=True, no_path=True)
+    code = run_install(rel, ws, home, FakeRunner(), logging.getLogger("t"), no_tools=True, no_path=True,
+                       platform="darwin")
     assert code == 0
     assert stat.S_IMODE(os.stat(str(ws.root)).st_mode) == 0o700
