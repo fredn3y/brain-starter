@@ -121,8 +121,7 @@ and Google sign-in on a server hasn't been tried.
   when agents fill the memory. It runs as the person and asks for sudo itself (it refuses
   `sudo t3 service protect`), and T3 v0.1.13 has no mode for a separate admin. So only where the
   person's account already has sudo: as them, `t3 service protect`, then `t3 service restart`.
-  With the kit's standard account leave it off, and never give the person sudo for it: anything
-  running as them would get root.
+  Leave this off for the kit's standard account. Never give the person sudo just to turn it on.
 - **Not on Linux yet:** the daily schedule and its morning brief (`brain schedule` says so). The
   plan is a systemd user timer beside T3's service ([architecture.md](architecture.md),
   LaunchAgent).
