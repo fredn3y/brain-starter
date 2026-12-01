@@ -85,7 +85,6 @@ and Google sign-in on a server hasn't been tried.
 | A way to log in as them | put your SSH public key in `/home/alice/.ssh/authorized_keys` (owned by alice, mode 600) | You run the installer as them over SSH. |
 | Basic tools (usually there already) | `sudo apt-get install -y curl tar gzip python3` | T3's installer and the kit's downloads. The installer names anything missing. |
 | Lingering on for the person, only if the install says so | `sudo loginctl enable-linger alice` | T3's background service needs lingering to start at boot and keep running after logout. `t3 service install` turns it on by itself; if the server's policy refuses, the install's `t3:` line names this command. |
-| Memory protection (optional) | Only if the person's account already has sudo: as them, `t3 service protect`, then `t3 service restart`. With the kit's standard account, leave it off. | Makes T3 Code less likely to stop when agents fill the memory: T3 holds memory back for its server and lowers the server's out-of-memory score (its agents already get a high one). The command runs as the person and asks for sudo itself; it refuses `sudo t3 service protect`, and T3 v0.1.13 has no mode for a separate admin. Never give the person sudo for it: anything running as them would get root. Root can instead write the same files by hand (T3's `serviceProtection.ts` lists them); `t3 service status` shows the result. |
 | Outbound TCP and UDP port 7844 open | the provider's firewall rules | T3 Connect's tunnel (`cloudflared`) connects out to Cloudflare on 7844; nothing inbound is opened. If 7844 can't be opened, T3 also supports Tailscale instead (T3's remote-access docs). |
 
 ### The install (as the person, over SSH; about 10 minutes)
@@ -118,6 +117,12 @@ and Google sign-in on a server hasn't been tried.
   & access. If they can't reach the server, `t3 connect status` there names the failing part.
 - **Keys** (later add-ons such as Slack): the person runs `brain secret set slack` in T3 Code's
   terminal; there is no pop-up on a server.
+- **Memory protection** (optional): T3's `t3 service protect` makes T3 Code less likely to stop
+  when agents fill the memory. It runs as the person and asks for sudo itself (it refuses
+  `sudo t3 service protect`), and T3 v0.1.13 has no mode for a separate admin. So only where the
+  person's account already has sudo: as them, `t3 service protect`, then `t3 service restart`.
+  With the kit's standard account leave it off, and never give the person sudo for it: anything
+  running as them would get root.
 - **Not on Linux yet:** the daily schedule and its morning brief (`brain schedule` says so). The
   plan is a systemd user timer beside T3's service ([architecture.md](architecture.md),
   LaunchAgent).

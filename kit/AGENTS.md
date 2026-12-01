@@ -106,9 +106,9 @@ If the next session would be worse without it (a decision, an answer, a promise,
 fact about a person, a changed priority), write it to the right file now: the task file,
 `people.md`, `strategy.md` or `me.md`. Re-read it to confirm, then tell the user in one line what
 you saved. A lesson from their correction or a failure goes where you'll meet it again, never only
-in Claude's or Codex's own memory: a preference in `me.md` or `voice.md`; a repeated slip in one of
-their routines as a dated line under `## Gotchas` near the top of that `my-*` skill; a fault in the
-kit itself to whoever helps them (offer `brain report`).
+in Claude's or Codex's own memory: a preference in `me.md` or `voice.md`; one about a routine of
+theirs as a dated line under `## Gotchas` near the top of that `my-*` skill; a fault in the kit
+itself to whoever helps them (offer `brain report`).
 
 ## When something breaks
 
