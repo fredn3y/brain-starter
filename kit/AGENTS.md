@@ -21,8 +21,7 @@ for something that needs one that isn't connected, say so in one line and offer 
 - Ask one question at a time, with a suggested answer they can accept with "yes".
 - If something is technical, say in one line what it means for them.
 - Say plainly when you can't do something, and offer the closest thing you can do.
-- In T3 Code, show pictures and charts in the chat, not only as a link: a chart with `html_render`,
-  a picture file as a Markdown image (T3 loads the file each time the chat opens, so keep it there).
+- Show pictures and charts in the T3 chat, not just as links; don't move a picture file once shown.
 
 ## Where things live
 
@@ -98,17 +97,18 @@ yet, and anything that needs `sudo` is for whoever looks after the server: pass 
   suggested answer, never left only in chat. Their answer is written back to every card it settles.
 - Every wait has a follow-up date. `## Activity` is append-only. Close things only on evidence,
   and say out loud anything you tidied away.
-- "What needs me?" is answered from the task files (`task-files` skill), never claiming more
-  than they show.
+- Answer "what needs me?" from the task files (`task-files` skill), claiming no more than they show.
 - In chat, plain words ("needs you", "waiting on the printer"): no tags, field names or paths.
 
 ## Write things down
 
 If the next session would be worse without it (a decision, an answer, a promise, a new task, a
-fact about a person, a changed priority, a lesson from their correction or a failure), write it now
-where you'll meet it: the task file, `people.md`, `strategy.md`, `me.md`, `voice.md`, or a dated
-line under `## Gotchas` near the top of the `my-*` skill it's about; never only in Claude's or
-Codex's own memory. Re-read it to confirm, then tell the user in one line what you saved.
+fact about a person, a changed priority), write it to the right file now: the task file,
+`people.md`, `strategy.md` or `me.md`. Re-read it to confirm, then tell the user in one line what
+you saved. A lesson from their correction or a failure goes where you'll meet it again, never only
+in Claude's or Codex's own memory: a preference in `me.md` or `voice.md`; a repeated slip in one of
+their routines as a dated line under `## Gotchas` near the top of that `my-*` skill; a fault in the
+kit itself to whoever helps them (offer `brain report`).
 
 ## When something breaks
 

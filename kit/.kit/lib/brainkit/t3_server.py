@@ -24,7 +24,6 @@ CHECK_TIMEOUT = 30
 SERVICE_TIMEOUT = 600
 PROBLEM_TAG = re.compile(r"^\s*\[([a-z-]+)\]", re.M)  # `  [service-stopped] The service is …`
 NOT_A_FAULT = "restart-pending"  # a newer T3 waiting for its restart: T3 offers it itself
-PROTECTION = re.compile(r"^\s*Memory protection: (on|off)\b", re.M)  # `  Memory protection: off, …`
 
 
 def _first_line(result: Result) -> str:
@@ -56,29 +55,13 @@ def status(runner: Runner, t3: str, env: Optional[Mapping[str, str]] = None) -> 
     return part(read_status(runner, t3, env), "service")
 
 
-def service_status(runner: Runner, t3: str, env: Optional[Mapping[str, str]] = None) -> Optional[str]:
-    """The text `t3 service status` prints; None if it failed."""
-    result = runner.run([t3, "service", "status"], env=env, timeout=CHECK_TIMEOUT)
-    return (result.stdout or "") if result.ok else None
-
-
 def problems(runner: Runner, t3: str, env: Optional[Mapping[str, str]] = None) -> Optional[List[str]]:
     """What `t3 service status` says is wrong with an installed service (`service-stopped`,
     `service-disabled`, `linger-disabled`, …), leaving out a pending restart; None if unreadable."""
-    text = service_status(runner, t3, env)
-    return None if text is None else problems_in(text)
-
-
-def problems_in(text: str) -> List[str]:
-    return [p for p in PROBLEM_TAG.findall(text) if p != NOT_A_FAULT]
-
-
-def protection_in(text: str) -> Optional[bool]:
-    """Whether T3's memory protection reaches the running server (`t3 service protect`, which an
-    admin runs once), from `t3 service status`; None when T3 doesn't say on or off (an older T3,
-    a stopped service, or no memory controller in the kernel)."""
-    match = PROTECTION.search(text)
-    return None if match is None else match.group(1) == "on"
+    result = runner.run([t3, "service", "status"], env=env, timeout=CHECK_TIMEOUT)
+    if not result.ok:
+        return None
+    return [p for p in PROBLEM_TAG.findall(result.stdout or "") if p != NOT_A_FAULT]
 
 
 def ensure_service(runner: Runner, t3: str, env: Mapping[str, str], folder: Path) -> Tuple[str, str]:

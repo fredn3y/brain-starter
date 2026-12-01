@@ -18,7 +18,7 @@ service (`t3_server.py`) instead of the desktop app; keys live in private files
 (`secret_files.py`) instead of the Keychain; `brain trash` uses the freedesktop.org trash; the
 PATH block goes in `~/.profile`; doctor adds server checks (`doctor_linux.py`). An admin runs the
 installer over SSH as the person (never root). The kit never runs `sudo`: what needs it
-(packages, lingering, T3's memory protection) is named with the exact command. The daily schedule
+(packages, lingering) is named with the exact command. The daily schedule
 (launchd) has no Linux version yet: `brain schedule` says so.
 
 A fresh install is memory only: T3 Code, Claude Code under it (T3 needs it and doesn't bundle
@@ -310,10 +310,7 @@ are skipped and `doctor_linux.py` adds: `system` (the `/etc/os-release` name), `
 installed = info; service not set up, or a problem in `t3 service status` such as
 `service-stopped`, `service-disabled` or `linger-disabled` = warn with `brain tools install t3`), `t3 connect`
 (from the same `t3 status --json`: on = ok, off = info, revoked = warn, each fix "run `t3 connect`";
-it doesn't test reachability), `memory protection` (T3's `Memory protection:` line in the same
-`t3 service status`: on = ok, off = info with the fix "run `t3 service protect` as you, then
-`t3 service restart`" (the runbook's one-off sudo entry); nothing when T3 says neither, as an older
-T3, a stopped service or a kernel without the memory controller does) and `saved keys` (warn when a key file or the folder is readable by
+it doesn't test reachability) and `saved keys` (warn when a key file or the folder is readable by
 others, or a key file is a link; silent otherwise). `slack` reads the key files; `schedule` is info ("isn't available on
 Linux servers yet"); fixes that need sudo say "ask whoever looks after this server to run …".
 The `claude login` fix points to "a terminal on the server (T3 Code's terminal, or SSH)".

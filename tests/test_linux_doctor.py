@@ -22,7 +22,7 @@ GB = 1024 ** 3
 USER = "alice"
 
 
-def server_runner(service=True, problems=(), connect=None, protection=None):
+def server_runner(service=True, problems=(), connect=None):
     fake = FakeRunner()
     fake.on("uname", "-m", result=Result(0, "x86_64\n"))
     fake.on("claude", "--version", result=Result(0, "2.1.300 (Claude Code)\n"))
@@ -32,8 +32,7 @@ def server_runner(service=True, problems=(), connect=None, protection=None):
     fake.on("t3", "status", "--json",
             result=Result(0, json.dumps({"service": {"supported": True, "installed": service},
                                          "connect": connect})))
-    status = f"  Memory protection: {protection}\n  OOM score: 100\n" if protection else ""
-    status += "".join(f"  [{name}] ...\n" for name in problems)
+    status = "".join(f"  [{name}] ...\n" for name in problems)
     fake.on("t3", "service", "status", result=Result(0, "T3 Code service\n  Status: installed\n" + status))
     return fake
 
@@ -130,26 +129,6 @@ def test_t3_connect_comes_from_t3_status_only(server):
     argvs = server.runner.argvs()
     assert ["t3", "status", "--json"] in argvs
     assert not any(argv[:2] == ["t3", "connect"] for argv in argvs)  # never probes the network
-
-
-def test_memory_protection_is_read_from_t3_and_only_ever_information(server):
-    # `t3 service status` wording at t3 v0.1.13 (apps/server/src/cli/service.ts, formatProtection)
-    server.runner = server_runner(protection="on (t3 service protect)")
-    checks = server.checks()
-    assert [c.name for c in checks][-3:] == ["t3 server", "t3 connect", "memory protection"]
-    assert (checks[-1].status, checks[-1].message) == ("ok", "on")
-    server.runner = server_runner(protection="off, user.slice grants none. Run `t3 service protect`.")
-    check = server.by_name()["memory protection"]
-    assert check.status == "info" and "fill the server's memory" in check.message
-    assert check.fix == ("ask whoever looks after this server to run `t3 service protect` as you, "
-                         "then `t3 service restart`")
-    server.runner = server_runner(protection="off, user.slice grants none.", problems=["service-stopped"])
-    found = server.by_name()
-    assert found["t3 server"].status == "warn" and found["memory protection"].status == "info"
-    for said in (None, "unavailable, the kernel's memory cgroup controller is disabled."):
-        server.runner = server_runner(protection=said)  # an older T3, or a kernel that can't protect
-        assert "memory protection" not in server.by_name()
-    assert not any("protect" in argv for argv in server.runner.argvs())  # doctor only reads
 
 
 def test_slack_and_the_claude_token_come_from_key_files(server, monkeypatch):
