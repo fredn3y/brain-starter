@@ -117,6 +117,11 @@ and Google sign-in on a server hasn't been tried.
   & access. If they can't reach the server, `t3 connect status` there names the failing part.
 - **Keys** (later add-ons such as Slack): the person runs `brain secret set slack` in T3 Code's
   terminal; there is no pop-up on a server.
+- **Memory protection** (optional): T3's `t3 service protect` makes T3 Code less likely to stop
+  when agents fill the memory. It runs as the person and asks for sudo itself (it refuses
+  `sudo t3 service protect`), and T3 v0.1.13 has no mode for a separate admin. So only where the
+  person's account already has sudo: as them, `t3 service protect`, then `t3 service restart`.
+  Leave this off for the kit's standard account. Never give the person sudo just to turn it on.
 - **Not on Linux yet:** the daily schedule and its morning brief (`brain schedule` says so). The
   plan is a systemd user timer beside T3's service ([architecture.md](architecture.md),
   LaunchAgent).

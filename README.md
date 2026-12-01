@@ -21,6 +21,11 @@ Linux servers (new in v0.4.0): run for real once, on a fresh Ubuntu 24.04 server
 in, all back after a reboot). Not yet tried there: Claude sign-in. The Mac side of v0.4.0 (two
 stricter guard rules) is covered by the tests only.
 
+v0.4.1 changes rules only: the assistant shows pictures and charts in the T3 chat, and writes a
+lesson from a correction or a failure where it will meet it again. The runbook now notes that
+T3's memory protection needs sudo in the person's own account, so with the kit's standard account
+it stays off.
+
 ## Install
 
 Needs a Mac on macOS 13 or newer, Apple's Command Line Tools (`xcode-select --install`), and any

@@ -21,6 +21,7 @@ for something that needs one that isn't connected, say so in one line and offer 
 - Ask one question at a time, with a suggested answer they can accept with "yes".
 - If something is technical, say in one line what it means for them.
 - Say plainly when you can't do something, and offer the closest thing you can do.
+- Show pictures and charts in the T3 chat, not just as links; don't move a picture file once shown.
 
 ## Where things live
 
@@ -28,15 +29,13 @@ for something that needs one that isn't connected, say so in one line and offer 
 |---|---|---|
 | `me.md` | who the user is, their hours, how they like to be told things | the user |
 | `strategy.md` | goals, current focus, what to ignore | the user (`coach` keeps it current) |
-| `people.md` | the people they work with | the user |
-| `voice.md` | how they write | the user |
+| `people.md`, `voice.md` | the people they work with; how they write | the user |
 | `tasks/active/`, `tasks/later/`, `tasks/archive/` | one file per outcome: live, paused, done | the user |
 | `inbox/` | files they drop in for you to read | the user |
 | `briefs/` | daily briefs (`YYYY-MM-DD.md`, once the brief is on) and weekly reviews | the `brain` tool |
 | `ledgers/`, `logs/`, `reports/` | run history, Slack history, logs, report zips | the `brain` tool (read only) |
 | `.kit/config.json` | their settings: `timezone`, `brief_time`, `workdays`, `work_hours` | the user |
-| `.claude/skills/my-*/` | their own skills | the user |
-| `.claude/settings.local.json` | their own Claude settings | the user |
+| `.claude/skills/my-*/`, `.claude/settings.local.json` | their own skills and Claude settings | the user |
 
 **Kit files** are replaced on every update, so never edit them: `AGENTS.md`, `CLAUDE.md`, `docs/`,
 `tasks/TEMPLATE.md`, `.claude/settings.json`, the kit skills in `.claude/skills/` (every folder not
@@ -98,8 +97,7 @@ yet, and anything that needs `sudo` is for whoever looks after the server: pass 
   suggested answer, never left only in chat. Their answer is written back to every card it settles.
 - Every wait has a follow-up date. `## Activity` is append-only. Close things only on evidence,
   and say out loud anything you tidied away.
-- "What needs me?" is answered from the task files (`task-files` skill), never claiming more
-  than they show.
+- Answer "what needs me?" from the task files (`task-files` skill), claiming no more than they show.
 - In chat, plain words ("needs you", "waiting on the printer"): no tags, field names or paths.
 
 ## Write things down
@@ -107,7 +105,10 @@ yet, and anything that needs `sudo` is for whoever looks after the server: pass 
 If the next session would be worse without it (a decision, an answer, a promise, a new task, a
 fact about a person, a changed priority), write it to the right file now: the task file,
 `people.md`, `strategy.md` or `me.md`. Re-read it to confirm, then tell the user in one line what
-you saved.
+you saved. A lesson from their correction or a failure goes where you'll meet it again, never only
+in Claude's or Codex's own memory: a preference in `me.md` or `voice.md`; one about a routine of
+theirs as a dated line under `## Gotchas` near the top of that `my-*` skill; a fault in the kit
+itself to whoever helps them (offer `brain report`).
 
 ## When something breaks
 
@@ -121,5 +122,4 @@ zip the user can send to whoever helps them. Their mail, tasks and notes are not
   and offer it. Only if they agree, run `brain update --yes`.
 - If the user says "update" (or the brief offered one), run `brain update --yes`. To check first:
   `brain update --check`.
-- Afterwards, summarise what changed in 2-3 lines. If it mentions `.new` files, follow the
-  `troubleshoot` skill.
+- Afterwards, summarise what changed in 2-3 lines. If it names `.new` files, follow `troubleshoot`.
