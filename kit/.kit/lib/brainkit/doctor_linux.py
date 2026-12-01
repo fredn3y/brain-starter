@@ -22,7 +22,8 @@ def check_system(ctx: Context) -> Optional[Check]:
 
 
 def check_t3_server(ctx: Context) -> List[Check]:
-    """T3 Code as a background service (T3's own `t3 service install`), then T3 Connect."""
+    """T3 Code as a background service (T3's own `t3 service install`), then T3 Connect and T3's
+    memory protection."""
     if not ctx.linux:
         return []
     version, exe = run_tool(ctx, "t3", ["--version"])
@@ -34,14 +35,15 @@ def check_t3_server(ctx: Context) -> List[Check]:
     if service is not None and service.get("installed") is not True:
         return [Check("t3 server", "warn", "T3 Code is installed, but its background service isn't set up",
                       "run `brain tools install t3`")] + connect
-    found = None if service is None else t3_server.problems(ctx.runner, exe, ctx.env)
-    if found is None:
+    text = None if service is None else t3_server.service_status(ctx.runner, exe, ctx.env)
+    if text is None:
         return [Check("t3 server", "warn", "couldn't read T3 Code's status", "run `t3 service status`")]
+    found, after = t3_server.problems_in(text), connect + _protection(text)
     if found:
         return [Check("t3 server", "warn", f"T3 Code's background service isn't running properly "
-                      f"({', '.join(found)})", "run `brain tools install t3`")] + connect
+                      f"({', '.join(found)})", "run `brain tools install t3`")] + after
     return [Check("t3 server", "ok", "T3 Code runs as a background service"
-                  + (f" ({version.stdout.strip()[:40]})" if version.stdout.strip() else ""))] + connect
+                  + (f" ({version.stdout.strip()[:40]})" if version.stdout.strip() else ""))] + after
 
 
 def _connect(connect: Optional[dict]) -> List[Check]:
@@ -56,6 +58,18 @@ def _connect(connect: Optional[dict]) -> List[Check]:
                   "T3 Connect removed this server's link" if revoked else
                   "T3 Connect is off, so T3 Code can't be reached from another computer",
                   ADMIN.format(command="t3 connect") + " as you")]
+
+
+def _protection(text: str) -> List[Check]:
+    """T3's memory protection, from `t3 service status`. Off is information only: an admin turns
+    it on once (docs/runbook.md, "On a Linux server")."""
+    on = t3_server.protection_in(text)
+    if on is None:
+        return []
+    if on:
+        return [Check("memory protection", "ok", "on")]
+    return [Check("memory protection", "info", "off, so T3 Code can stop if agents fill the server's memory",
+                  ADMIN.format(command="t3 service protect") + " as you, then `t3 service restart`")]
 
 
 def check_key_files(ctx: Context) -> Optional[Check]:

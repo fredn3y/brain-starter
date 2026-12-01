@@ -340,4 +340,8 @@ item 8 (Claude login) and the blocked-port half of 7.
 10. `brain secret set slack` in T3 Code's terminal hides the input and saves a 0600 file.
 11. "set me up" runs the interview.
 12. `brain update` from an older test build, and T3's own Update button. (check on the dry run)
+13. Memory protection as the runbook's admin row says: afterwards `t3 service status` shows
+    `Memory protection: on (t3 service protect)` and `OOM score: -900`, `sudo -l -U <user>` says
+    the user may not run sudo again, and `brain doctor` shows `memory protection: on`. (check on
+    the dry run)
 

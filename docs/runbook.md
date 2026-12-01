@@ -85,6 +85,7 @@ and Google sign-in on a server hasn't been tried.
 | A way to log in as them | put your SSH public key in `/home/alice/.ssh/authorized_keys` (owned by alice, mode 600) | You run the installer as them over SSH. |
 | Basic tools (usually there already) | `sudo apt-get install -y curl tar gzip python3` | T3's installer and the kit's downloads. The installer names anything missing. |
 | Lingering on for the person, only if the install says so | `sudo loginctl enable-linger alice` | T3's background service needs lingering to start at boot and keep running after logout. `t3 service install` turns it on by itself; if the server's policy refuses, the install's `t3:` line names this command. |
+| Memory protection, after the install | `echo 'alice ALL=(root) NOPASSWD: /bin/sh' \| sudo install -m 0440 /dev/stdin /etc/sudoers.d/t3-protect`; as alice, `t3 service protect --yes`; `sudo rm /etc/sudoers.d/t3-protect`; as alice, `t3 service restart` | Keeps T3 Code up when agents fill the memory: T3 holds memory back for its server and makes the out-of-memory killer pick agents first (`--yes` covers SSH too). T3 refuses `sudo t3 service protect`: it runs as the person and asks for sudo itself, hence the one-off entry. Do it while no agent of theirs is working (before they start is easiest) and remove the entry straight after: while it's there, anything running as alice can be root. Doctor then shows `memory protection: on`. Undo the same way with `t3 service protect --undo --yes`. |
 | Outbound TCP and UDP port 7844 open | the provider's firewall rules | T3 Connect's tunnel (`cloudflared`) connects out to Cloudflare on 7844; nothing inbound is opened. If 7844 can't be opened, T3 also supports Tailscale instead (T3's remote-access docs). |
 
 ### The install (as the person, over SSH; about 10 minutes)
@@ -93,7 +94,8 @@ and Google sign-in on a server hasn't been tried.
    `t3` command (T3's own installer, current release), T3's background service, and `~/brain`,
    and adds `~/brain` to T3's projects. Re-running it is safe.
 2. Log out and back in (so `~/.profile` puts `brain` on the PATH), then `brain doctor`. Expect
-   only `claude login` and `claude trust` to need doing.
+   only `claude login` and `claude trust` to need doing (and `memory protection: off` as
+   information until you do the row above).
 3. Claude login, best done on a call with the person: `cd ~/brain && claude`, say yes to trusting
    the folder, choose the Claude subscription login. Claude prints a sign-in link: the person
    opens it on their computer, signs in with their own Claude account and reads you the code to
