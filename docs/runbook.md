@@ -72,8 +72,8 @@ Mac; it says when an update is out.
 The same brain on a small cloud server the person reaches from their browser: T3 Code runs there
 as a background service, reached through T3 Connect (T3's own remote access); Claude Code and
 `~/brain` sit beside it. An admin (someone with `sudo` on the server) prepares it; the kit itself
-never uses `sudo`. Memory only for now: the morning brief schedule isn't available on Linux yet,
-and Google sign-in on a server hasn't been tried.
+never uses `sudo`. Memory only by default: the morning brief schedule isn't available on Linux
+yet. Google works with one extra step (see Afterwards).
 
 ### What the admin prepares (once, with sudo)
 
@@ -115,6 +115,16 @@ and Google sign-in on a server hasn't been tried.
   `scp alice@server:brain/reports/<file> .` rather than asking them to email it.
 - **Devices:** a new one just signs in with their T3 account; revoke one in T3's Settings, Sharing
   & access. If they can't reach the server, `t3 connect status` there names the failing part.
+- **Google** (first done on a server 17 Dec 2026): the admin makes the Desktop OAuth client in
+  the company's Internal Google Cloud project (Google Auth Platform → Clients → Desktop app) and
+  copies its JSON to `~/.config/gws/client_secret.json` on the server (file mode 600, folder 700).
+  Then, in a brain chat in T3 Code, the person asks the assistant to run
+  `brain google connect --client-file ~/.config/gws/client_secret.json` in the background and give
+  them the sign-in link. (`connect` looks only in `~/Downloads` and `~/brain/inbox` unless it is
+  given `--client-file`.) Google sends the sign-in back to the server's own `localhost`, so after
+  they click Allow their browser shows "can't be reached". That's expected: they copy the whole
+  address from the browser bar into the chat, and the assistant opens it on the server with
+  `curl` to finish. `brain google status` should then show their account with nothing missing.
 - **Keys** (later add-ons such as Slack): the person runs `brain secret set slack` in T3 Code's
   terminal; there is no pop-up on a server.
 - **Memory protection** (optional): T3's `t3 service protect` makes T3 Code less likely to stop
